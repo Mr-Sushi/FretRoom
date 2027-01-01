@@ -1,0 +1,47 @@
+name: Add approved papers
+
+# The owner puts the label "approved" on a suggestion. Nobody else can set labels here.
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  issues: write
+  pages: write
+
+concurrency:
+  group: approve
+  cancel-in-progress: false
+
+jobs:
+  add:
+    if: github.event.label.name == 'approved'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NUMBER: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the suggestion
+        id: add
+        env:
+          BODY: ${{ github.event.issue.body }}
+        run: node .github/scripts/approve.mjs
+      - name: Save it and rebuild the site
+        if: steps.add.outputs.added != '0'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add added.json
+          git commit -m "Add papers from issue #$NUMBER"
+          git push
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
+      - name: Answer
+        run: gh issue comment "$NUMBER" --body-file answer.md
+      - name: Close it
+        if: steps.add.outputs.problem == '0'
+        run: gh issue close "$NUMBER"
+      - name: Ask again
+        if: steps.add.outputs.problem == '1'
+        run: gh issue edit "$NUMBER" --remove-label approved
