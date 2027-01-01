@@ -1,7 +1,7 @@
 // The stage: loads the baked model, draws the staves, flies the camera, and answers "what is under the pointer".
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createMotion, LOOP } from './motion.js';
+import { createMotion, LOOP } from './motion.js?v=f1d71acd';
 
 const B = (x, y, z) => new THREE.Vector3(x, z, -y);            // stage plan (x right, y upstage, z up) -> three.js
 const rad = d => d * Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
@@ -44,7 +44,7 @@ export async function createStage(canvas, { frame, works, base = '', progress = 
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(29.5, 1, .1, 60), world = new THREE.Group(); world.rotation.x = -Math.PI / 2; scene.add(world);
 
   // ---------------------------------------------------------------- loading
-  const [info, rig] = await Promise.all(['stage.json', 'rig.json'].map(async f => (await fetch(base + f)).json())), motion = createMotion(rig, { still: STILL }); scene.add(motion.sprites);
+  const [info, rig] = await Promise.all(['stage.json?v=f1d71acd', 'rig.json?v=f1d71acd'].map(async f => (await fetch(base + f)).json())), motion = createMotion(rig, { still: STILL }); scene.add(motion.sprites);
   const load = async (url, on) => {
     const r = await fetch(base + url); if (!r.ok) throw new Error(url + ' ' + r.status);
     const total = /\.gz$/.test(url) ? +r.headers.get('content-length') || 5.9e6 : 17.8e6; if (!r.body) return r.arrayBuffer();
