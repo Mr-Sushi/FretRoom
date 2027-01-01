@@ -16,6 +16,7 @@ Open any group on the page and choose “Suggest a paper” at the foot of the l
 
 - **Approve 通过**：给 issue 加上 `approved` 标签。几分钟后文献会出现在页面上，issue 会自动关闭。加标签之前可以先改 issue 里的内容。
 - **Decline 不采用**：直接关闭 issue。
+- **Add your own 自己添加**：同样用“推荐一篇文献”，提交之后给它加上 `approved` 标签。
 - **Remove 删除**：在 `added.json` 里删掉那一条。
 
 ## Files
