@@ -42,6 +42,7 @@ function apply() {
   const n = parse(), was = { ...S }; S.sheet = n.sheet || null; if (!n.sheet) { S.view = n.view; S.work = n.work || null; }
   if (S.solo && S.view !== S.solo) halt();
   drawSheet(); stage && stage.pause(!!S.sheet); if (S.sheet) return drawNav(); drawNav(); drawPanel(); drawCard(); drawPlay(); document.body.classList.toggle('in', S.view !== 'over');
+  if (S.view !== was.view && secs[was.view] && secs[was.view].m) hang.id = was.view;   // back in the room, the staff shows the instrument one comes from
   if (!stage) return; stage.pads(pads(), 700); if (S.view !== was.view || was.sheet === undefined) stage.go(S.view); stage.select(S.work); hint(false); drawLabels();
   if (S.work && S.work !== was.work) { const w = find(S.work); if (w.z === 'what') ring(w.id); else if (S.sound && !snd.isPlaying()) w.z === 'why' ? snd.needle() : w.s === 'forks' && snd.fork(); }
 }
@@ -60,10 +61,21 @@ function drawPlay() {
   const s = secOf(S.view), on = snd.isPlaying(), wait = snd.isLoading(), z = zoneOf(S.view), show = on || wait || (z !== 'why' && z !== 'how' && !(S.work && !small()));
   $('#play').innerHTML = show ? `<button class="go${wait ? ' wait' : ''}" id="b-play">${on || wait ? I.stop : I.play}${wait ? t('fetch') : on ? t('stop') : s ? t('solo') : t('play')}</button>` : '';
 }
-function halt() { snd.stop(); S.solo = null; stage && stage.play(null); drawPlay(); }
+function halt() { snd.stop(); S.solo = hang.music = null; stage && stage.play(null); drawPlay(); }
 async function togglePlay() {                                      // a station by itself when one is open, otherwise the whole piece
   if (snd.isPlaying() || snd.isLoading()) return halt(); const s = secOf(S.view), id = s && s.m ? s.id : null; S.sound = true; S.solo = id; const p = snd.play(id); drawNav(); drawPlay();
-  try { const m = await p; if (m && stage) stage.play(m); if (m) snd.ahead('notes'); } catch (e) { S.solo = null; toast(t('noMusic')); } drawPlay();
+  try { const m = await p; if (m && stage) stage.play(m); if (m) { hang.music = m; snd.ahead('notes'); } } catch (e) { S.solo = null; toast(t('noMusic')); } drawPlay();
+}
+
+// The large staff on the curtain carries the notes of one instrument: the one pointed at, or, while the piece plays, the one that has the tune.
+const hang = { id: 'guitar', over: null, until: 0, timer: 0, music: null };
+function point(id, wait = 90) {
+  clearTimeout(hang.timer); if (!id) { hang.over = null; hang.until = performance.now() + 1400; return; }
+  hang.timer = setTimeout(() => { hang.id = hang.over = id; curtain(); }, wait);
+}
+function curtain() {
+  if (!stage || S.view !== 'over' && S.view !== 'what') return; const m = hang.music, T = m && m.tune && snd.isPlaying() ? m.t() : null;
+  if (T != null && !hang.over && performance.now() > hang.until) for (const [b, id] of m.tune) if (T >= b - .5) hang.id = id; stage.show(hang.id);
 }
 function ring(id) { const w = find(id), s = w && secs[w.s]; if (!s || !s.m || snd.isPlaying()) return; const i = feats(w.s).findIndex(x => x.id === id); if (!s.m[i]) return; if (S.sound) snd.note(w.s, s.m[i][0]); stage && stage.strike(w.s, id); }   // one paper, one note: the instrument plays it
 
@@ -108,25 +120,39 @@ let covers = [];
 // ---------------------------------------------------------------- labels over the scene
 function drawLabels() {
   const z = zoneOf(S.view), s = secOf(S.view), want = [], box = $('#labels'); if (S.view === 'over') want.push(...zoneSecs('what').map(q => [q.id, '']), ['why', 'trunk'], ['how', 'trunk']); else if (z === 'what' && !s) want.push(...zoneSecs('what').map(q => [q.id, ''])); else if ((z === 'why' || z === 'how') && !s) want.push(...zoneSecs(z).map(q => [q.id, 'shelf']));
-  box.innerHTML = ''; labels = {};
+  box.innerHTML = ''; labels = {}; edge = !$('#panel').hidden && !small() ? $('#panel').offsetLeft + $('#panel').offsetWidth + 8 : 4;
   for (const [id, cls] of want) {
     const q = secs[id] || frame.zones.find(x => x.id === id), n = papers.filter(w => (secs[id] ? w.s === id : w.z === id) && on(w)).length; if (!n) continue;
     const b = document.createElement('button'); b.className = 'lab ' + cls; b.dataset.go = id; b.tabIndex = -1; b.textContent = Sh(q); if (cls !== 'shelf' && (cls || !small())) { const c = document.createElement('small'); c.textContent = n; b.append(c); }
     box.append(b); labels[id] = { el: b, w: b.offsetWidth, h: b.offsetHeight, cls }; b.addEventListener('pointerenter', () => hover({ place: id }, null)); b.addEventListener('pointerleave', () => hover(null));
   }
+  if (S.view === 'over' || S.view === 'what') { const b = document.createElement('button'); b.className = 'lab head'; b.tabIndex = -1; box.append(b); title = { el: b, id: null }; b.addEventListener('pointerenter', () => hover({ place: b.dataset.go }, null)); b.addEventListener('pointerleave', () => hover(null)); } else title = null;
   place(); stage && stage.wake(3);
 }
+let title = null, edge = 4;                                      // the name of the large staff; where the room left of the list begins
 function place() {                                               // called after every drawn frame: keep the words next to their things
   let pin = $('#pin'); if (!pin) { pin = document.createElement('i'); pin.id = 'pin'; $('#labels').append(pin); } const sw = S.work && find(S.work), q = stage && sw && sw.z === 'how' && stage.top(S.work); pin.style.visibility = q ? 'visible' : ''; if (q) pin.style.transform = `translate(${Math.round(q.x - 9)}px,${Math.round(q.y - 9)}px) rotate(-20deg)`;
-  for (const id in labels) {
-    const o = labels[id], p = stage && stage.anchor(id); if (!p || p.z > 1 || (!o.cls && (p.x < 22 || p.x > innerWidth + 10))) { o.el.style.visibility = 'hidden'; continue; }
-    const first = id === 'guitar' && S.view === 'over', x = o.cls === 'trunk' ? p.x - o.w / 2 : o.cls === 'shelf' ? p.x - (zoneOf(S.view) === 'how' ? o.w / 2 : 0) : p.x - o.w - 1 + (first ? o.w * .8 : 0), y = o.cls === 'trunk' ? p.y + 8 : p.y - o.h / 2 - (first ? 24 : 0);
-    o.el.style.visibility = ''; o.el.style.transform = `translate(${Math.round(Math.max(4, Math.min(innerWidth - o.w - 4, x)))}px,${Math.round(y)}px)`; const loud = !o.cls && stage.level(id) > .3; if (loud !== o.loud) o.el.classList.toggle('loud', o.loud = loud);
+  curtain(); const W = innerWidth, shown = stage && title ? stage.shown() : null, R = [];
+  if (title) {
+    const p = stage && stage.head(), e = title.el; if (title.id !== shown + S.lang && secs[shown]) { title.id = shown + S.lang; e.dataset.go = shown; e.textContent = Sh(secs[shown]); title.w = e.offsetWidth; title.h = e.offsetHeight; e.animate?.([{ opacity: 0 }, { opacity: 1 }], 260); }
+    e.style.visibility = p ? '' : 'hidden'; if (p) { const side = p.x - title.w - 14 >= edge, x = side ? p.x - title.w - 14 : Math.max(edge, p.over.x), y = (side ? p.y : p.over.y) - title.h / 2; e.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`; }
   }
+  for (const id in labels) {
+    const o = labels[id], p = stage && stage.anchor(id), mid = o.cls === 'trunk' || !o.cls || zoneOf(S.view) === 'how'; if (!p || p.z > 1 || !o.cls && (p.x < edge - 12 || p.x > W)) { o.el.style.visibility = 'hidden'; continue; }
+    R.push({ o, x: Math.max(edge, Math.min(W - o.w - 4, p.x - (mid ? o.w / 2 : 0))), y: o.cls === 'trunk' ? p.y + 8 : o.cls === 'shelf' ? p.y - o.h / 2 : p.up > 0 ? p.y - o.h : p.y }); o.el.style.visibility = '';
+    const loud = !o.cls && stage.level(id) > .3; if (loud !== o.loud) o.el.classList.toggle('loud', o.loud = loud); const cur = id === shown; if (cur !== o.cur) o.el.classList.toggle('cur', o.cur = cur);
+  }
+  if (title) for (let k = 0, again = true; again && k < 12; k++) {       // names that would touch make room for each other
+    again = false; for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
+      const a = R[i], b = R[j], dx = (a.x + a.o.w / 2) - (b.x + b.o.w / 2), dy = (a.y + a.o.h / 2) - (b.y + b.o.h / 2), ox = (a.o.w + b.o.w) / 2 + 5 - Math.abs(dx), oy = (a.o.h + b.o.h) / 2 + 3 - Math.abs(dy); if (ox <= 0 || oy <= 0) continue;
+      again = true; const fa = a.o.cls ? 0 : b.o.cls ? 1 : .5, fb = a.o.cls && b.o.cls ? 0 : 1 - fa; if (ox < oy * 1.6) { const s = dx < 0 ? -1 : 1; a.x += s * ox * fa; b.x -= s * ox * fb; } else { const s = dy < 0 ? -1 : 1; a.y += s * oy * fa; b.y -= s * oy * fb; } for (const r of [a, b]) r.x = Math.max(edge, Math.min(W - r.o.w - 4, r.x));
+    }
+  }
+  for (const { o, x, y } of R) o.el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
 }
 let hov = null; function hover(h, x, y) {
   const k = h ? h.work || h.place : null, tip = $('#tip'), move = () => { tip.style.transform = `translate(${Math.min(innerWidth - tip.offsetWidth - 12, x + 16)}px,${Math.max(8, Math.min(innerHeight - tip.offsetHeight - 10, y + 18))}px)`; }; if (x != null && h && h.work) move();
-  if (k === hov) return; hov = k; for (const id in labels) labels[id].el.classList.toggle('on', id === k); document.querySelectorAll('#panel .hot').forEach(e => e.classList.remove('hot')); const r = h && document.querySelector(h.work ? `#panel [data-w="${CSS.escape(h.work)}"]` : `#panel [data-hs="${h.place}"]`); if (r) r.classList.add('hot');
+  const up = y != null && hang.y != null && y < hang.y - 3; if (y != null) hang.y = y; if (k === hov) return; hov = k; h && h.work ? (clearTimeout(hang.timer), hang.over = hang.id) : point(h && secs[h.place] && secs[h.place].m ? h.place : null, up ? 380 : 90);   // on the way up to the staff one crosses other instruments for (const id in labels) labels[id].el.classList.toggle('on', id === k); document.querySelectorAll('#panel .hot').forEach(e => e.classList.remove('hot')); const r = h && document.querySelector(h.work ? `#panel [data-w="${CSS.escape(h.work)}"]` : `#panel [data-hs="${h.place}"]`); if (r) r.classList.add('hot');
   if (h && h.work) { const w = find(h.work); tip.innerHTML = `<b>${esc(w.t)}</b><span>${esc([when(w), w.v].filter(Boolean).join(' · '))}</span>`; tip.classList.add('on'); stage.hot(w.id); if (S.sound && !snd.isPlaying()) w.s === 'forks' ? snd.fork() : ring(w.id); if (x != null) move(); }
   else { tip.classList.remove('on'); stage && stage.hot(null); }
 }
@@ -269,7 +295,7 @@ document.addEventListener('input', e => { const f = e.target.closest?.('#addf');
 document.addEventListener('change', e => { if (e.target.id === 'fs') { S.sec = e.target.value; drawBody(); } if (e.target.id === 'fm') { S.st = e.target.value; drawBody(); } });
 document.addEventListener('submit', e => { if (e.target.id === 'addf') { e.preventDefault(); submit(e.target, e.submitter?.value); } });
 document.addEventListener('keydown', e => { const ty = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName); if (e.key === 'Escape') { if (ty && (!S.sheet || S.sheet === 'add')) return e.target.blur(); if (S.sheet) return to(S.sheet === 'add' ? S.from || 'list' : S.work ? 'w-' + S.work : S.view); if (S.view !== 'over') up(); } else if (!ty && S.work && !S.sheet && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) $(`#card [data-step="${e.key === 'ArrowRight' ? 1 : -1}"]`)?.click(); else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.nt')) { e.preventDefault(); to('w-' + e.target.dataset.w); } });
-document.addEventListener('pointerover', e => { const r = e.target.closest?.('#panel [data-w], #card .rows [data-w]'); if (stage) { if (r) stage.hot(r.dataset.w); else if (!hov) stage.hot(null); } const s = e.target.closest?.('#panel [data-hs]'); for (const id in labels) labels[id].el.classList.toggle('on', !!s && s.dataset.hs === id); });
+document.addEventListener('pointerover', e => { const r = e.target.closest?.('#panel [data-w], #card .rows [data-w]'); if (stage) { if (r) stage.hot(r.dataset.w); else if (!hov) stage.hot(null); } const s = e.target.closest?.('#panel [data-hs]'); if (s && secs[s.dataset.hs].m) point(s.dataset.hs); else if (!s && hang.row) point(null); hang.row = s; for (const id in labels) labels[id].el.classList.toggle('on', !!s && s.dataset.hs === id); });
 addEventListener('hashchange', apply); addEventListener('resize', () => { if (!frame) return; drawNav(); drawPanel(); drawPlay(); stage && stage.pads(pads(), 0); drawLabels(); });
 let later; store.onChange(k => {
   if (!frame) return; if (k === 'fail') return toast(t('fail')); if (k === 'marks') return refresh();

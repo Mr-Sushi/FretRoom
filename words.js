@@ -3,7 +3,7 @@ export const TX = {
   zh: {
     tag: ['Human\u2060–\u2060AI Musicking 文献库', '研究人和 AI 怎样一起学音乐、做音乐'],
     over: '全景', all: '全部文献', allS: '文献', time: '时间线', list: '列表', about: '关于', topics: '按主题看', play: '播放音乐', solo: '听这件乐器', stop: '停止', fetch: '正在载入音乐', noMusic: '音乐没有载入，请再点一次。', snd: '声音', lang: 'Switch to English', langs: 'EN',
-    hint: '拖动画面可以转动视角，点乐器或架子看文献', hintT: '左右滑动画面，点乐器或架子看文献',
+    hint: '指到哪件乐器，五线谱就显示它的文献；点一下可以走近看', hintT: '左右滑动画面，点乐器或架子看文献',
     n: n => `${n} 篇`, readN: (n, r) => r ? `${n} 篇，读过 ${r} 篇` : `${n} 篇`, back: '返回', staff: n => `五线谱上的 ${n} 篇`, rest: n => `另外 ${n} 篇`, only: (l, n) => `只看“${l}”，共 ${n} 篇`, showAll: '显示全部', nothing: l => `这一类里没有“${l}”的文献。`,
     open: '打开原文', openB: '查看这本书', read: '已读', unread: '标为已读', star: '收藏', starred: '已收藏', cite: '复制引用', bib: '复制 BibTeX', copied: '已复制',
     f: { n: '参与者', len: '时长', tech: '用到的技术', lv: '音乐水平', age: '年龄' }, src: '',
@@ -19,7 +19,7 @@ export const TX = {
   en: {
     tag: ['A literature hub for Human\u2060–\u2060AI Musicking', 'How people and AI learn and make music together'],
     over: 'Room', all: 'All papers', allS: 'Papers', time: 'Timeline', list: 'List', about: 'About', topics: 'By topic', play: 'Play music', solo: 'Hear this one', stop: 'Stop', fetch: 'Loading the music', noMusic: 'The music did not load. Please try again.', snd: 'Sound', lang: '切换到中文', langs: '中',
-    hint: 'Drag to look around. Click an instrument or a shelf to see its papers.', hintT: 'Swipe to look around. Tap an instrument or a shelf.',
+    hint: 'Point at an instrument to see its papers on the staff. Click to go closer.', hintT: 'Swipe to look around. Tap an instrument or a shelf.',
     n: n => `${n} ${n === 1 ? 'paper' : 'papers'}`, readN: (n, r) => `${n} ${n === 1 ? 'paper' : 'papers'}${r ? `, ${r} read` : ''}`, back: 'Back', staff: n => `${n} on the staff`, rest: n => `${n} more`, only: (l, n) => `Only “${l}”: ${n}`, showAll: 'Show all', nothing: l => `No papers on “${l}” in this group.`,
     open: 'Open the paper', openB: 'Find this book', read: 'Read', unread: 'Mark as read', star: 'Star', starred: 'Starred', cite: 'Copy citation', bib: 'Copy BibTeX', copied: 'Copied',
     f: { n: 'People', len: 'Length', tech: 'Technology', lv: 'Music level', age: 'Age' }, src: '',
@@ -46,7 +46,8 @@ export function about(lang, d, r) {
   <h3>三个区域</h3>
   <p>左边的唱片架放<b>理论</b>，${d.why} 篇。右边的工具架放<b>方法</b>，${d.how} 篇。中间的十二件乐器放<b>系统</b>，${d.what} 篇，每件乐器代表一类研究。</p>
   <h3>五线谱怎么看</h3>
-  <p>乐器上方的每个音符是一篇重点文献，从左到右按年份排。空心是还没读，实心是读过。点“播放音乐”，乐器会陆续加入并开始演奏，正在响的音符会变成金色。没放到五线谱上的文献，在左边的清单和“全部文献”里都能找到。</p>
+  <p>幕布上的五线谱一次只显示一件乐器，指到哪件就换成哪件；走近一件乐器，也能在它旁边看到。每个音符是一篇重点文献，从左到右按年份排，空心是还没读，实心是读过。</p>
+  <p>点“播放音乐”，乐器会陆续加入并开始演奏，五线谱跟着演奏主旋律的那件乐器换，正在响的音符会变成金色。没放到五线谱上的文献，在左边的清单和“全部文献”里都能找到。</p>
   <h3>音乐</h3>
   <p>播放的是帕赫贝尔的《D 大调卡农》，17 世纪末的作品，这里重新编给房间里的十二件乐器：吉他先起头，其他乐器一个个跟进来。五线谱上写的，就是每件乐器在曲子里的旋律。打开任何一件乐器，点“听这件乐器”可以单独听它。</p>
   <p>声音来自真实乐器的录音：<a href="https://github.com/sgossner/VSCO-2-CE" target="_blank" rel="noopener">VSCO 2 CE</a>、<a href="https://github.com/sgossner/VCSL" target="_blank" rel="noopener">VCSL</a>、<a href="https://github.com/sfzinstruments/virtuosity_drums" target="_blank" rel="noopener">Virtuosity Drums</a> 和 <a href="https://github.com/freepats/spanish-classical-guitar" target="_blank" rel="noopener">FreePats 西班牙古典吉他</a>（CC0），<a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano</a>（Alexander Holm，CC BY 3.0），Karoryfer 的电吉他（取自 <a href="https://github.com/nbrosowsky/tonejs-instruments" target="_blank" rel="noopener">tonejs-instruments</a>，CC BY 3.0），<a href="https://github.com/peastman/sso" target="_blank" rel="noopener">Sonatina Symphonic Orchestra</a> 的合唱（Mattias Westlund，CC Sampling Plus 1.0）。古筝声部用的是和它很像的越南筝。只有“AI 作曲”的键盘声是合成的。</p>
@@ -64,8 +65,9 @@ export function about(lang, d, r) {
   ${d.topics}
   <h3>Three areas</h3>
   <p>The record shelf on the left holds <b>theory</b> (${d.why}). The tool shelf on the right holds <b>methods</b> (${d.how}). The twelve instruments in the middle hold <b>systems</b> (${d.what}), one group of studies for each instrument.</p>
-  <h3>Reading the staves</h3>
-  <p>Each note above an instrument is one selected paper, placed by year from left to right. Open notes are unread, filled notes have been read. Choose “Play music” and the instruments join in one after another; the note that is sounding turns gold. Papers that are not on a staff are in the list on the left and under “All papers”.</p>
+  <h3>Reading the staff</h3>
+  <p>The staff on the curtain shows one instrument at a time: point at an instrument and its notes appear. Go closer and you find them beside it. Each note is one selected paper, placed by year from left to right. Open notes are unread, filled notes have been read.</p>
+  <p>Choose “Play music” and the instruments join in one after another. The staff follows the instrument that has the tune, and the note that is sounding turns gold. Papers that are not on a staff are in the list on the left and under “All papers”.</p>
   <h3>The music</h3>
   <p>It is Pachelbel's Canon in D, written in the late 17th century and arranged here for the twelve stations: the guitar starts alone and the others join one by one. Each staff shows the melody its instrument plays in the piece. Open an instrument and choose “Hear this one” to listen to it alone.</p>
   <p>The sounds are recordings of real instruments: <a href="https://github.com/sgossner/VSCO-2-CE" target="_blank" rel="noopener">VSCO 2 CE</a>, <a href="https://github.com/sgossner/VCSL" target="_blank" rel="noopener">VCSL</a>, <a href="https://github.com/sfzinstruments/virtuosity_drums" target="_blank" rel="noopener">Virtuosity Drums</a> and the <a href="https://github.com/freepats/spanish-classical-guitar" target="_blank" rel="noopener">FreePats Spanish classical guitar</a> (CC0); <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano</a> by Alexander Holm (CC BY 3.0); Karoryfer's electric guitar from <a href="https://github.com/nbrosowsky/tonejs-instruments" target="_blank" rel="noopener">tonejs-instruments</a> (CC BY 3.0); and the chorus of <a href="https://github.com/peastman/sso" target="_blank" rel="noopener">Sonatina Symphonic Orchestra</a> by Mattias Westlund (CC Sampling Plus 1.0). The guzheng part is played on a Vietnamese đàn tranh, a close relative. Only the keyboard of the composing station is synthesised.</p>

@@ -14,6 +14,13 @@ const STAVES = {
   cabinet: [2.9, -.85, 1.62, 1.15, -16, .05], podium: [0, -2.35, 1.40, 1.25, 0, .04], gong: [3.35, 2.3, 2.74, 1.7, -14, -.05], marimba: [2.12, 1.0, 2.30, 1.65, -9, .06]
 };
 const SP = .046;                                                // distance between two staff lines, metres
+// the large staff on the curtain: how far it reaches to each side (degrees round the stage) in a wide and in a narrow window, its two radii, height, wave, distance between lines
+const HALL = { wide: 36, slim: 25, rx: 6.75, ry: 5.6, z: 3.0, amp: .07, sp: .122 };
+// where each instrument's name stands: a point in the room, and whether the word is above or below it
+const TAG = {
+  guitar: [-3.42, .5, 1.5, 1], piano: [-2.42, 3.0, 1.9, 1], strings: [-1.95, 1.3, 1.36, 1], winds: [-1.1, 1.4, 1.48, 1], drums: [-.2, 3.2, 1.84, 1], voice: [-.5, -.2, 0, -1],
+  guzheng: [-2.0, -.9, .5, -1], synth: [1.14, -.4, .72, -1], cabinet: [2.76, -1.2, 0, -1], podium: [0, -2.9, .12, 1], gong: [3.3, 2.4, 2.36, 1], marimba: [1.72, 1.9, 1.98, 1]
+};
 // camera: target, azimuth, elevation, width and height that must stay visible
 const VIEWS = {
   over: { t: B(0, .2, 1.45), az: 0, el: 9, w: 11.9, h: 6.6, pan: 4.3 }, what: { t: B(-.28, .7, 1.25), az: 0, el: 11, w: 9.5, h: 4.3, pan: 3.2 },
@@ -138,22 +145,44 @@ export async function createStage(canvas, { frame, works, base = '', progress = 
   let clefs = {}; try { await document.fonts.load('120px "Noto Music"', '\u{1D11E}\u{1D122}'); } catch (e) {}
   const clefTex = ch => clefs[ch] ||= (() => { const c = document.createElement('canvas'); c.width = 160; c.height = 320; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.font = '200px "Noto Music"'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; if (ch === 'drum') for (const x of [58, 86]) g.fillRect(x, 122, 15, 76); else g.fillText(ch, 80, 215); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t; })();
   const WRITTEN = { guitar: { ch: '\u{1D11E}', mid: 41, sh: 7 }, drums: { ch: 'drum', mid: 41, sh: 0 } };   // guitar music is written an octave above its sound, drums have a clef of their own
-  function setStaff(id, W) {                                    // W: the papers of one station, in order of year; the melody in the frame has one note for each
-    const old = staff[id]; if (old) for (const m of [old.mesh, old.clef]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
-    const [x, y, z, w, r, amp] = STAVES[id], s = sections[id], c = B(x, y, z), a = rad(r), dir = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), fw = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), up = new THREE.Vector3(0, 1, 0);
-    const pos = t => c.clone().addScaledVector(dir, t * w / 2).addScaledVector(fw, .16 * (Math.cos(t * 1.35) - .5)).addScaledVector(up, amp * Math.sin(t * 2.7)); const upv = t => up.clone().multiplyScalar(Math.cos(.28 * Math.sin(t * 2 + a))).addScaledVector(fw, -Math.sin(.28 * Math.sin(t * 2 + a)) * .6).normalize();
-    const at = (t, o) => pos(t).addScaledVector(upv(t), o); const G = [];
-    const seg = (t0, t1, o, n = 44, rr = .0026) => { const P = []; for (let i = 0; i <= n; i++) P.push(at(t0 + (t1 - t0) * i / n, o)); G.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P), n, rr, 4, false)); };
-    for (let k = -2; k <= 2; k++) seg(-1, 1, k * SP);
-    const mel = s.m.slice(0, W.length), mine = [], room = Math.min(1, .8 * w / Math.max(1, mel.length) / (SP * 1.35)), st = s.m.map(m => step(m[0])), mean = st.reduce((p, q) => p + q, 0) / st.length; let best = clefOf[id] || WRITTEN[id] || null;
+  const UP = new THREE.Vector3(0, 1, 0);
+  function ribbon({ pos, upv = () => UP, w, sp, clef, from, to }) {   // a staff in the air: pos(t) is its middle line from t = -1 to 1, upv(t) the way up there
+    const at = (t, o) => pos(t).addScaledVector(upv(t), o), basis = t => { const e = .01, tx = pos(t + e).sub(pos(t - e)).normalize(), u = upv(t), n = new THREE.Vector3().crossVectors(tx, u).normalize(); return new THREE.Matrix4().makeBasis(tx, new THREE.Vector3().crossVectors(n, tx), n); };
+    const seg = (t0, t1, o, n = 44, rr = sp * .0565) => { const P = []; for (let i = 0; i <= n; i++) P.push(at(t0 + (t1 - t0) * i / n, o)); return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P), n, rr, 4, false); };
+    return { at, basis, seg, w, sp, clef, from, to, lines: n => [-2, -1, 0, 1, 2].map(k => seg(-1, 1, k * sp, n)) };
+  }
+  function engrave(q, id, W) {                                  // W: the papers of one station, in order of year; the melody in the frame has one note for each
+    const s = sections[id], { sp, w } = q, mel = s.m.slice(0, W.length), N = [], extra = [], room = Math.min(1, .5 * (q.to - q.from) * w / Math.max(1, mel.length) / (sp * 1.35)), st = s.m.map(m => step(m[0])), mean = st.reduce((p, q) => p + q, 0) / st.length; let best = clefOf[id] || WRITTEN[id] || null;
     if (!best) for (const [ch, mid] of [['\u{1D11E}', 41], ['\u{1D122}', 29]]) for (const sh of [0, 7, -7]) { const e = Math.abs(mean + sh - mid) + Math.abs(sh) * .25; if (!best || e < best.e) best = { e, ch, mid, sh }; } clefOf[id] = best;
-    const basis = t => { const e = .01, tx = pos(t + e).sub(pos(t - e)).normalize(), u = upv(t), n = new THREE.Vector3().crossVectors(tx, u).normalize(); return new THREE.Matrix4().makeBasis(tx, new THREE.Vector3().crossVectors(n, tx), n); };
-    const cl = new THREE.Mesh(new THREE.PlaneGeometry(SP * 4.2, SP * 8.4), new THREE.MeshBasicMaterial({ map: clefTex(best.ch), color: 0xf0d9a6, transparent: true, depthWrite: false, toneMapped: false })); cl.position.copy(at(-.88, 0)); cl.quaternion.setFromRotationMatrix(basis(-.88)); cl.renderOrder = 5; scene.add(cl);
     mel.forEach((m, i) => {
-      const t = -.68 + 1.6 * (i + .5) / mel.length, p = step(m[0]) + best.sh - best.mid; for (let l = 6; l <= Math.abs(p); l += 2) seg(t - .05 * 1.5 / w, t + .05 * 1.5 / w, Math.sign(p) * l * SP / 2, 2);
-      mine.push({ w: W[i], i, s: id, pos: at(t, p * SP / 2), q: basis(t), up: p < 0 ? 1 : -1, room, m, lit: 0 });
+      const t = q.from + (q.to - q.from) * (i + .5) / mel.length, p = step(m[0]) + best.sh - best.mid, h = 1.63 * sp / w; for (let l = 6; l <= Math.abs(p); l += 2) extra.push(q.seg(t - h, t + h, Math.sign(p) * l * sp / 2, 2));
+      N.push({ w: W[i], i, s: id, pos: q.at(t, p * sp / 2), q: q.basis(t), up: p < 0 ? 1 : -1, room, m, lit: 0, f: sp / SP });
     });
-    const g = mergeTubes(G), mesh = new THREE.Mesh(g, lineMat.clone()); mesh.renderOrder = 4; scene.add(mesh); staff[id] = { mesh, clef: cl, left: at(-1.03, 0), mid: at(0, 0), w, notes: mine, sign: W.map(q => q.id + q.y + q.th).join() }; groups['staff:' + id] ||= { glow: 1, goal: 1, lift: 0 };
+    return { notes: N, extra, ch: best.ch };
+  }
+  const clefAt = (q, ch) => { const c = new THREE.Mesh(new THREE.PlaneGeometry(q.sp * 4.2, q.sp * 8.4), new THREE.MeshBasicMaterial({ map: clefTex(ch), color: 0xf0d9a6, transparent: true, depthWrite: false, toneMapped: false })); c.position.copy(q.at(q.clef, 0)); c.quaternion.setFromRotationMatrix(q.basis(q.clef)); c.renderOrder = 5; scene.add(c); return c; };
+  const tubes = G => { const m = new THREE.Mesh(mergeTubes(G), lineMat.clone()); m.renderOrder = 4; scene.add(m); return m; }, drop = m => { if (m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } };
+  function setStaff(id, W) {                                    // the staff beside an instrument, seen when one stands in front of it
+    const old = staff[id]; if (old) { drop(old.mesh); drop(old.clef); }
+    const [x, y, z, w, r, amp] = STAVES[id], c = B(x, y, z), a = rad(r), dir = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), fw = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
+    const q = ribbon({ w, sp: SP, clef: -.88, from: -.68, to: .92, pos: t => c.clone().addScaledVector(dir, t * w / 2).addScaledVector(fw, .16 * (Math.cos(t * 1.35) - .5)).addScaledVector(UP, amp * Math.sin(t * 2.7)), upv: t => UP.clone().multiplyScalar(Math.cos(.28 * Math.sin(t * 2 + a))).addScaledVector(fw, -Math.sin(.28 * Math.sin(t * 2 + a)) * .6).normalize() });
+    const e = engrave(q, id, W); staff[id] = { mesh: tubes([...q.lines(), ...e.extra]), clef: clefAt(q, e.ch), mid: q.at(0, 0), w, notes: e.notes, sign: W.map(q => q.id + q.y + q.th).join() }; groups['staff:' + id] ||= { glow: 0, goal: 0, lift: 0 };
+  }
+
+  // the large staff on the curtain carries the notes of one instrument at a time
+  const hall = { id: null, notes: [], old: [], extra: null, t: -1, glow: 0, goal: 1, a: 0 };
+  function hang(a) {                                            // put up the empty staff
+    const A = rad(hall.a = a), w = A * (HALL.rx + HALL.ry), k = HALL.sp * 2 / w, q = hall.q = ribbon({ w, sp: HALL.sp, clef: -1 + 2 * k, from: -1 + 4.4 * k, to: 1 - .8 * k, pos: t => B(HALL.rx * Math.sin(t * A), -1.3 + HALL.ry * Math.cos(t * A), HALL.z + HALL.amp * Math.sin(t * 2.7)) });
+    const bar = t => new THREE.TubeGeometry(new THREE.LineCurve3(q.at(t, -2 * q.sp), q.at(t, 2 * q.sp)), 1, q.sp * .0565, 4, false); drop(hall.mesh); drop(hall.clef); hall.mesh = tubes([...q.lines(90), bar(-1), bar(1)]); hall.clef = clefAt(q, '\u{1D11E}'); if (hall.id) show(hall.id, true);
+  }
+  hang(HALL.wide);
+  function show(id, still) {
+    if (!staff[id] || (id === hall.id && !still)) return; const e = engrave(hall.q, id, staff[id].notes.map(n => n.w)); drop(hall.extra); hall.extra = e.extra.length ? tubes(e.extra) : null; hall.clef.material.map = clefTex(e.ch);
+    hall.old = still || STILL ? [] : hall.notes.filter(n => n.in > .05); for (const n of hall.old) n.was = n.in; for (const n of e.notes) { n.big = true; n.in = still || STILL ? 1 : 0; } hall.notes = e.notes; hall.id = id; hall.t = still || STILL ? -1e6 : performance.now(); allNotes(); paint(); wake(4);
+  }
+  function turn(now) {                                          // the old notes go, the new ones come in from left to right
+    const d = now - hall.t; if (hall.t < 0) return false; for (const n of hall.old) n.in = n.was * clamp(1 - d / 150, 0, 1); for (const n of hall.notes) { const k = clamp((d - 70 - n.i * 30) / 260, 0, 1); n.in = k >= 1 ? 1 : 1 - (1 - k) ** 3 * Math.cos(k * 3.2); }
+    if (d > 150 && hall.old.length) { hall.old = []; allNotes(); } if (d > 340 + hall.notes.length * 30) hall.t = -1; return true;
   }
   function cue() {                                              // every note that is played belongs to the note on the staff at that place in the round, and takes its colour
     tunes = {}; if (!piece) return; for (const id in piece.parts) {
@@ -161,7 +190,7 @@ export async function createStage(canvas, { frame, works, base = '', progress = 
       tunes[id] = piece.parts[id].map(q => { const at = q[1] % LOOP, v = q[3] || ''; let k = N.length - 1; while (k > 0 && N[k].m[1] > at + .02) k--; n[v] = (n[v] || 0) + 1; return { m: q, j: n[v], k, c: tint(N[k].w) }; });
     }
   }
-  const allNotes = () => { notes.length = 0; for (const id in STAVES) notes.push(...staff[id].notes); notes.length = Math.min(notes.length, CAP); };
+  const allNotes = () => { notes.length = 0; notes.push(...hall.notes, ...hall.old); for (const id in STAVES) notes.push(...staff[id].notes); notes.length = Math.min(notes.length, CAP); };
   for (const id in STAVES) setStaff(id, feat.filter(q => q.s === id).sort(byYear));
   function mergeTubes(G) { let n = 0, m = 0; for (const g of G) { n += g.attributes.position.count; m += g.index.count; } const P = new Float32Array(n * 3), I = new Uint32Array(m); let a = 0, b = 0; for (const g of G) { P.set(g.attributes.position.array, a * 3); for (let i = 0; i < g.index.count; i++) I[b + i] = g.index.array[i] + a; a += g.attributes.position.count; b += g.index.count; g.dispose(); } const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(P, 3)); o.setIndex(new THREE.BufferAttribute(I, 1)); return o; }
   const CAP = 420; allNotes();                                 // room for that many notes
@@ -200,13 +229,14 @@ export async function createStage(canvas, { frame, works, base = '', progress = 
   const tint = w => { const c = (tc[(w.th || '')[0]] || gold).clone().convertLinearToSRGB(); return [c.r, c.g, c.b]; }, wake = (n = 2) => { alive = Math.max(alive, n); };
   const sectionOf = v => sections[v] ? v : null, zoneOf = v => v === 'over' ? null : sections[v] ? sections[v].z : v;
   function paint() {
-    const fs = zoneOf(view) === 'what' ? sectionOf(view) : null;
+    const fs = zoneOf(view) === 'what' ? sectionOf(view) : null, X = new THREE.Vector3(), Y = new THREE.Vector3(), at = new THREE.Vector3();
     notes.forEach((n, i) => {
-      const on = !thread || n.w.th.includes(thread), isHot = hot === n.w.id, isSel = sel === n.w.id, k = fs && n.s !== fs ? 1e-4 : n.room * (thread ? (on ? 1.4 : .8) : 1) + .32 * (isHot || isSel) + .55 * n.lit; let b = on ? 1 : .2; if (fs && n.s !== fs) b *= .1; if (!fs && view !== 'over' && view !== 'what') b *= .5;
+      const on = !thread || n.w.th.includes(thread), isHot = hot === n.w.id, isSel = sel === n.w.id, shown = n.big ? n.in * hall.glow : n.s === fs ? 1 : 0, f = n.f * (shown > .02 ? n.big ? Math.min(1, shown) : 1 : 1e-4);
+      const k = f * (n.big ? n.room * (thread ? (on ? 1.15 : .85) : 1) + .2 * (isHot || isSel) + .22 * n.lit : n.room * (thread ? (on ? 1.4 : .8) : 1) + .32 * (isHot || isSel) + .55 * n.lit), b = on ? 1 : n.big ? .38 : .2;
       col.copy(n.lit > .02 ? gold : isSel ? coral : isHot ? gold : thread && on ? tc[thread] : ivory).multiplyScalar(b);
-      M4.copy(n.q).scale(new THREE.Vector3(k, k, k)).setPosition(n.pos); ring.setMatrixAt(i, M4); ring.setColorAt(i, col);
-      const f = read.has(n.w.id) || isSel || n.lit > .02 || thread && on ? 1 : 0; M4.scale(new THREE.Vector3(f || 1e-4, f || 1e-4, 1)); fill.setMatrixAt(i, M4); fill.setColorAt(i, col);
-      const u = new THREE.Vector3().setFromMatrixColumn(n.q, 1), x = new THREE.Vector3().setFromMatrixColumn(n.q, 0), z1 = k < .01 ? 1e-4 : 1; M4.copy(n.q).scale(new THREE.Vector3(z1, z1, z1)).setPosition(n.pos.clone().addScaledVector(u, n.up * SP * 1.62).addScaledVector(x, n.up * SP * .66)); stem.setMatrixAt(i, M4); stem.setColorAt(i, col);
+      M4.copy(n.q).scale(at.setScalar(k)).setPosition(n.pos); ring.setMatrixAt(i, M4); ring.setColorAt(i, col);
+      const g = read.has(n.w.id) || isSel || n.lit > .02 || thread && on ? 1 : 1e-4; M4.scale(at.set(g, g, 1)); fill.setMatrixAt(i, M4); fill.setColorAt(i, col);
+      Y.setFromMatrixColumn(n.q, 1); X.setFromMatrixColumn(n.q, 0); M4.copy(n.q).scale(at.setScalar(f)).setPosition(at.copy(n.pos).addScaledVector(Y, n.up * SP * 1.62 * f).addScaledVector(X, n.up * SP * .66 * f)); stem.setMatrixAt(i, M4); stem.setColorAt(i, col);
     });
     for (const m of [ring, fill, stem]) { m.count = notes.length; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     for (const c of cards) { const on = !thread || c.w.th.includes(thread), z = zoneOf(view), s = sectionOf(view), lit = hot === c.w.id || sel === c.w.id; c.mesh.material.color.setScalar(.7 * (on ? 1 : .3) * (z === 'what' && s ? .7 : 1) * (s && z === c.w.z && s !== c.w.s ? .5 : 1) * (sel && sel !== c.w.id && z === c.w.z ? .6 : 1) * (lit ? 1.25 : 1)); c.mesh.matrix.copy(c.base); if (lit) c.mesh.matrix.scale(new THREE.Vector3(1.07, 1.07, 1)); c.mesh.matrixWorldNeedsUpdate = true; }
@@ -214,8 +244,8 @@ export async function createStage(canvas, { frame, works, base = '', progress = 
   }
   function shade() {                                            // light the place we look at, lower the rest
     const z = zoneOf(view), s = sectionOf(view);
-    for (const g in groups) { let k = 1; if (g.startsWith('staff:')) { const id = g.slice(6); k = z === 'what' && s ? (id === s ? 1.3 : .03) : z === 'why' || z === 'how' ? .35 : thread ? .6 : 1; } else if (s && z === 'what' && STAVES[g]) k = g === s ? 1.06 : .62; else if (s && z === 'what' && g !== 'F' && g !== s) k = .78; const id = g.replace(/^staff:/, '').replace('tanggu', 'gong'); if (beat && STAVES[id] && !s) k *= joins[id] != null && inside[id] ? 1.06 : .55; groups[g].goal = k; }
-    if (s === 'gong') groups.tanggu.goal = 1.06; const d = U.uDim.value, sec = z === 'why' || z === 'how' ? s : null;
+    for (const g in groups) { let k = 1; if (g.startsWith('staff:')) { const id = g.slice(6); k = id === s ? 1.3 : 0; } else if (s && z === 'what' && STAVES[g]) k = g === s ? 1.06 : .62; else if (s && z === 'what' && g !== 'F' && g !== s) k = .78; const id = g.replace(/^staff:/, '').replace('tanggu', 'gong'); if (beat && STAVES[id] && !s) k *= joins[id] != null && inside[id] ? 1.06 : .55; groups[g].goal = k; }
+    hall.goal = view === 'over' || view === 'what' ? 1 : 0; if (s === 'gong') groups.tanggu.goal = 1.06; const d = U.uDim.value, sec = z === 'why' || z === 'how' ? s : null;
     for (const q of feat) if (pidOf[q.id]) { const w = now[q.id] || q; d[pidOf[q.id]] = (thread && !w.th.includes(thread) ? .22 : 1) * (sec && w.s !== sec ? .45 : 1) * (sel && pidOf[sel] && w.id !== sel && w.z === z ? .66 : 1); } wake(40);
   }
 
@@ -230,7 +260,7 @@ export async function createStage(canvas, { frame, works, base = '', progress = 
   }
   function fit(v) { const s = spec(v), a = Math.max(120, W - pads.l - pads.r), h = Math.max(120, H - pads.t - pads.b), k = Math.tan(rad(camera.fov / 2)); let w = s.w; if (s.pan && a / h < 1.15) w = s.w * clamp(a / h / 1.15, .42, 1); return { ...s, d: Math.max(s.h / 2 / k * H / h, w / 2 / (k * W / H) * W / a), tight: w < s.w }; }
   function aim(v, ms) {
-    const f = fit(v); goal.t.copy(f.t); goal.az = f.az; goal.el = f.el; goal.d = f.d; goal.pan = f.tight ? f.pan : 0; from.t.copy(cur.t); from.az = cur.az; from.el = cur.el; from.d = cur.d; from.u = { ...user }; t0 = performance.now(); dur = STILL ? 0 : ms; shift.gx = (pads.l - pads.r) / 2; shift.gy = (pads.t - pads.b) / 2; user.gaz = user.gel = user.gpx = 0; user.gz = 1; wake(3);
+    const f = fit(v), a = f.tight ? HALL.slim : HALL.wide; if ((v === 'over' || v === 'what') && a !== hall.a) hang(a); goal.t.copy(f.t); goal.az = f.az; goal.el = f.el; goal.d = f.d; goal.pan = f.tight ? f.pan : 0; from.t.copy(cur.t); from.az = cur.az; from.el = cur.el; from.d = cur.d; from.u = { ...user }; t0 = performance.now(); dur = STILL ? 0 : ms; shift.gx = (pads.l - pads.r) / 2; shift.gy = (pads.t - pads.b) / 2; user.gaz = user.gel = user.gpx = 0; user.gz = 1; wake(3);
   }
   const ease = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
   function place(now) {
@@ -249,11 +279,10 @@ export async function createStage(canvas, { frame, works, base = '', progress = 
   const centre = {}; for (const w of feat) { const b = box(w.id); if (b) centre[w.id] = b; }
   function hit(x, y, touch) {
     const z = zoneOf(view), s = sectionOf(view); ndc.set(x / W * 2 - 1, 1 - y / H * 2); ray.setFromCamera(ndc, camera);
-    if (z === 'what') { let best = null, bd = touch ? 30 : 20; for (const n of notes) { if (s && n.s !== s) continue; const p = toScreen(n.pos), d = Math.hypot(p.x - x, p.y - y) + (s && n.s !== s ? 9 : 0); if (d < bd) { bd = d; best = n; } } if (best) return { work: best.w.id }; }
+    const near1 = (A, bd) => { let best = null; for (const n of A) { const p = toScreen(n.pos), d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = n; } } return best && { work: best.w.id }; }, note = z === 'what' && s ? near1(staff[s].notes, touch ? 30 : 20) : hall.goal ? near1(hall.notes, touch ? 26 : 17) : null; if (note) return note;
     if (z === 'why' || z === 'how') { const h = ray.intersectObjects(cards.filter(c => c.w.z === z).map(c => c.mesh), false)[0]; if (h) return { work: h.object.userData.id }; }
     if (z === 'why') { const h = ray.intersectObjects(picks.W, false)[0]; if (h) { const id = info.pid[Math.round(h.object.geometry.attributes._pid.getX(h.face.a))]; if (id) return { work: id }; } }
     if (z === 'how') { let best = null, bd = 1e9; for (const w of feat) if (w.z === 'how' && centre[w.id]) { const b = centre[w.id], p = toScreen(b.getCenter(new THREE.Vector3())), q = toScreen(v3.copy(b.max).setY(b.max.y)), lo = toScreen(new THREE.Vector3((b.min.x + b.max.x) / 2, b.min.y, (b.min.z + b.max.z) / 2)), hi = toScreen(new THREE.Vector3((b.min.x + b.max.x) / 2, b.max.y, (b.min.z + b.max.z) / 2)), yy = clamp(y, hi.y, lo.y), d = Math.hypot(p.x - x, yy - y); if (d < bd) { bd = d; best = w.id; } } if (bd < (touch ? 34 : 24)) return { work: best }; }
-    if (!z) { let best = null, bd = touch ? 13 : 7; for (const n of notes) { const p = toScreen(n.pos), d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = n; } } if (best) return { place: best.s }; }   // from afar a staff leads to its instrument
     const at = standing(ray.ray); if (at) return at === z || at === s ? null : { place: at };
     if (z === 'why' || z === 'how') return null; const C = [], near = (id, name) => { const b = box(name || id), p = b && ray.ray.intersectBox(b, v3); if (p) C.push([p.distanceTo(camera.position) + (id === s ? 2 : 0), id]); };   // a near miss counts for the instrument whose surroundings were hit
     near('why', 'rtrunk'); near('how', 'ttrunk'); for (const id in STAVES) near(id);
@@ -275,12 +304,13 @@ export async function createStage(canvas, { frame, works, base = '', progress = 
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); }); canvas.addEventListener('webglcontextrestored', () => wake(10)); addEventListener('resize', resize);
 
   // ---------------------------------------------------------------- loop: draws only while something changes
-  let was = 0, seen = 0, slow = 0;                              // if the machine cannot keep up, draw fewer pixels
+  let was = 0, prev = 0, seen = 0, slow = 0;                              // if the machine cannot keep up, draw fewer pixels
   function pace(now) { const dt = now - was; was = now; if (dt > 250) { seen = slow = 0; return; } seen++; if (dt > 30) slow++; if (seen < 24) return; if (slow > 14 && ratio > 1) { ratio = Math.max(1, ratio * .75); renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); wake(3); } seen = slow = 0; }
   function tick(now) {
     requestAnimationFrame(tick); if (paused) return; let busy = place(now);
     for (const g in groups) { const q = groups[g], d = q.goal - q.glow; if (Math.abs(d) > .004) { q.glow += d * .1; busy = true; } else q.glow = q.goal; }
-    for (const id in staff) { const k = groups['staff:' + id].glow; staff[id].mesh.material.opacity = Math.min(1, .72 * k); staff[id].clef.material.opacity = Math.min(1, k); }
+    for (const id in staff) { const k = groups['staff:' + id].glow; staff[id].mesh.material.opacity = Math.min(1, .72 * k); staff[id].clef.material.opacity = Math.min(1, k); staff[id].mesh.visible = staff[id].clef.visible = k > .01; }
+    { const d = hall.goal - hall.glow, in1 = clamp((now - hall.t) / 260, 0, 1), turning = turn(now); if (Math.abs(d) > .004) { hall.glow += d * (1 - Math.exp(-Math.min(250, now - prev) / 120)); busy = true; } else hall.glow = hall.goal; prev = now; if (turning || d) { paint(); busy = true; } hall.mesh.material.opacity = .78 * hall.glow; hall.clef.material.opacity = hall.glow; if (hall.extra) hall.extra.material.opacity = .78 * hall.glow * (hall.t < 0 ? 1 : in1); hall.mesh.visible = hall.clef.visible = hall.glow > .01; if (hall.extra) hall.extra.visible = hall.glow > .01; }
     for (const [a, on] of [['uHotA', hot && pidOf[hot]], ['uSelA', sel && pidOf[sel]]]) { const d = (on ? 1 : 0) - U[a].value; if (Math.abs(d) > .005) { U[a].value += d * .22; busy = true; } else U[a].value = on ? 1 : 0; }
     const T = beat ? beat() : null, mv = motion.update(now, { t: T, beats: piece ? piece.beats : 0, who: joins, tunes }); level = mv.level; if (mv.moving) busy = true;
     for (const g in groups) { const q = groups[g], id = g === 'tanggu' ? 'gong' : g, d = (level[id] || 0) - q.lift; if (STAVES[id]) { if (Math.abs(d) > .004) { q.lift += d * (d > 0 ? .5 : .12); busy = true; } else q.lift = level[id] || 0; } }
@@ -300,14 +330,15 @@ export async function createStage(canvas, { frame, works, base = '', progress = 
     hot(id) { if (id === hot) return; hot = id; if (pidOf[id]) U.uHot.value = pidOf[id]; paint(); wake(20); }, select(id) { const was = pinned(); sel = id; if (pidOf[id]) U.uSel.value = pidOf[id]; if (pinned() !== was) aim(view, 900); shade(); paint(); wake(20); }, pause(v) { paused = v; wake(6); },
     baked: id => !!pidOf[id],                                   // has a record or a tool of its own in the model
     library(list) {                                             // the papers as they are now: redraw the staves that changed, pin the rest to the doors
-      now = Object.fromEntries(list.map(w => [w.id, w])); for (const id in STAVES) { const W = list.filter(w => w.s === id).sort(byYear); if (W.map(q => q.id + q.y + q.th).join() !== staff[id].sign) setStaff(id, W); else staff[id].notes.forEach(n => { n.w = now[n.w.id]; }); }
+      now = Object.fromEntries(list.map(w => [w.id, w])); for (const id in STAVES) { const W = list.filter(w => w.s === id).sort(byYear); if (W.map(q => q.id + q.y + q.th).join() !== staff[id].sign) setStaff(id, W); else staff[id].notes.forEach(n => { n.w = now[n.w.id]; }); } if (hall.id) show(hall.id, true);
       allNotes(); cue(); setCards(list.filter(w => w.z !== 'what' && !pidOf[w.id])); shade(); paint(); wake(6);
     },
     play(m) {                                                   // m: { t: the clock of the music in beats, beats: its length, parts: station -> [[pitch, beat, length, hand], ...] }, or null
       piece = m; beat = m ? m.t : null; joins = {}; for (const id in inside) delete inside[id]; cue(); shade(); wake(4);
     },
     strike(id, work) { const n = staff[id] && staff[id].notes.find(n => n.w.id === work); if (n) { motion.strike(id, n.m[0], tint(n.w)); wake(4); } }, level: id => level[id] || 0, on(o, t, f) { over = o; tap = t; frameCb = f; },
-    anchor(id) { const s = sections[id]; if (staff[id]) return toScreen(staff[id].left); if (id === 'why' || id === 'how') { const b = box(id === 'why' ? 'rtrunk' : 'ttrunk'); return toScreen(new THREE.Vector3((b.min.x + b.max.x) / 2, .02, b.max.z)); } if (s) { const q = { ...spec(id) }; const [x, z] = SHELF[id], a = rad(s.z === 'why' ? 23 : -23), cx = s.z === 'why' ? -4.3 : 4.3, lx = s.z === 'why' ? -.75 : x, lz = s.z === 'why' ? z - .165 : ({ clamps: 2.0, callipers: 2.0, chisels: 1.64, cables: 1.64, stethoscope: 1.365, forks: .80, notebook: .80 })[id]; return toScreen(B(cx + lx * Math.cos(a), -1.95 + lx * Math.sin(a), lz)); } return null; },
+    show, shown: () => hall.id, dots: id => (id ? staff[id] : hall).notes.map(n => { const p = toScreen(n.pos); return [p.x, p.y]; }), head: () => hall.glow > .3 ? { ...toScreen(hall.q.at(-1, 0)), over: toScreen(hall.q.at(-1, .8)) } : null,   // where the name of the staff goes: beside it or, where there is no room, above
+    anchor(id) { const s = sections[id]; if (TAG[id]) { const [x, y, z, up] = TAG[id]; return { ...toScreen(B(x, y, z)), up }; } if (id === 'why' || id === 'how') { const b = box(id === 'why' ? 'rtrunk' : 'ttrunk'); return toScreen(new THREE.Vector3((b.min.x + b.max.x) / 2, .02, b.max.z)); } if (s) { const q = { ...spec(id) }; const [x, z] = SHELF[id], a = rad(s.z === 'why' ? 23 : -23), cx = s.z === 'why' ? -4.3 : 4.3, lx = s.z === 'why' ? -.75 : x, lz = s.z === 'why' ? z - .165 : ({ clamps: 2.0, callipers: 2.0, chisels: 1.64, cables: 1.64, stethoscope: 1.365, forks: .80, notebook: .80 })[id]; return toScreen(B(cx + lx * Math.cos(a), -1.95 + lx * Math.sin(a), lz)); } return null; },
     top(id) { const b = centre[id]; if (!b) return null; const p = b.getCenter(new THREE.Vector3()); p.y = b.max.y + .035; return toScreen(p); },
     sideOf: id => STAVES[id] ? 'left' : 'mid', wake, size: () => [W, H], debug: user, motion, melody: id => staff[id].notes.map(n => ({ m: n.m, id: n.w.id })), works: id => staff[id].notes.map(n => n.w.id), renderer
   };

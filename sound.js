@@ -23,7 +23,7 @@ export async function play(id) {
     const spb = 60 / d.bpm, beats = id ? d.solo : d.beats + d.rest, len = beats * spb, t0 = c.currentTime + .06, g = c.createGain(), live = []; let k = 0; g.connect(bus);
     const more = () => { while (t0 + k * len < c.currentTime + 4) { const s = c.createBufferSource(); s.buffer = b; s.connect(g); s.start(Math.max(c.currentTime, t0 + k * len)); live.push(s); if (live.length > 3) live.shift(); k++; } };   // the last notes of one round ring on into the next
     more(); now = { g, live, timer: setInterval(more, 700) }; wait = false;
-    return { beats, parts: id ? { [id]: d.alone[id] } : d.parts, t() { const x = (c.currentTime - Math.min(.3, c.outputLatency || 0) - t0 - d.lead) / spb; return x < 0 ? null : x; } };
+    return { beats, parts: id ? { [id]: d.alone[id] } : d.parts, tune: id ? null : d.tune, t() { const x = (c.currentTime - Math.min(.3, c.outputLatency || 0) - t0 - d.lead) / spb; return x < 0 ? null : x; } };
   } catch (e) { if (mine === turn) wait = false; throw e; }
 }
 export function stop() {
