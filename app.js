@@ -1,8 +1,8 @@
-import { createStage, COLOR } from './scene.js?v=bb462b02';
-import { TX, about } from './words.js?v=bb462b02';
-import * as snd from './sound.js?v=bb462b02';
-import * as store from './store.js?v=bb462b02';
-import * as lib from './library.js?v=bb462b02';
+import { createStage, COLOR } from './scene.js?v=a33323c8';
+import { TX, about } from './words.js?v=a33323c8';
+import * as snd from './sound.js?v=a33323c8';
+import * as store from './store.js?v=a33323c8';
+import * as lib from './library.js?v=a33323c8';
 
 const $ = (s, r = document) => r.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const mem = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
@@ -308,8 +308,8 @@ function refresh() { stage && stage.read(new Set(Object.entries(store.allMarks()
 // ---------------------------------------------------------------- start
 function tune(p) { const N = 12, ys = [44, 36, 28, 32, 20, 28, 36, 24, 16, 24, 12, 20]; $('#tune').innerHTML = [10, 20, 30, 40, 50].map(y => `<path d="M0 ${y} H320" stroke="#e3bd74" stroke-opacity=".45"/>`).join('') + ys.map((y, i) => { const on = p * N > i, x = 22 + i * 25; return `<g opacity="${on ? 1 : .22}"><ellipse cx="${x}" cy="${y}" rx="6.4" ry="4.4" transform="rotate(-20 ${x} ${y})" fill="${on ? '#e3bd74' : 'none'}" stroke="#e3bd74" stroke-width="1.8"/><path d="M${x + 5.8} ${y - 1} v-24" stroke="#e3bd74" stroke-width="1.6"/></g>`; }).join(''); $('#load-msg').textContent = t('load')(Math.round(p * 100)); }
 (async () => {
-  tune(0); document.documentElement.lang = zh() ? 'zh-CN' : 'en';
-  [works, frame] = await Promise.all(['works.json?v=bb462b02', 'frame.json?v=bb462b02'].map(async f => (await fetch(f)).json())); covers = frame.covers || []; for (const w of works) byId[w.id] = w; for (const s of frame.sections) secs[s.id] = s; gather(); store.connect(); drawNav();
+  tune(0); document.documentElement.lang = zh() ? 'zh-CN' : 'en'; if (window.claude) document.body.classList.add('cl');   // Claude keeps a round button of its own in the corner
+  [works, frame] = await Promise.all(['works.json?v=a33323c8', 'frame.json?v=a33323c8'].map(async f => (await fetch(f)).json())); covers = frame.covers || []; for (const w of works) byId[w.id] = w; for (const s of frame.sections) secs[s.id] = s; gather(); store.connect(); drawNav();
   try { stage = await createStage($('#stage'), { frame, works, progress: tune }); window.__stage = stage; sync(); stage.on((h, x, y) => hover(h, x, y), h => { if (!h) return; hover(null); h.work ? to('w-' + h.work) : to(h.place); }, place); stage.read(new Set(Object.entries(store.allMarks()).filter(([, m]) => m.read).map(([i]) => i))); if (S.thread) stage.thread(S.thread); }
   catch (err) { console.error(err); $('#load').classList.add('gone'); S.sheet = undefined; history.replaceState(null, '', '#list'); apply(); toast(t('err')); return; }
   const first = parse(); S.sheet = undefined; apply(); if (!first.sheet && first.view === 'over') stage.intro(); hint(true); setTimeout(() => $('#load').classList.add('gone'), 120); setTimeout(() => hint(false), 14000);

@@ -123,7 +123,7 @@ html[lang=en] :is(#panel h2,#card h1,#sheet h2,#about h3){font-family:var(--did)
 .load-in{width:min(320px,80vw);text-align:center}.load-t{font-size:46px;line-height:1.1}#tune{margin:22px 0 12px;width:100%}#load-msg{min-height:3em;font-variant-numeric:tabular-nums}
 
 @media (min-height:760px) and (min-width:861px){#card{bottom:128px}}
-@media (min-width:861px){#threads{max-width:none;right:210px;flex-wrap:nowrap}.thq{order:9;flex:0 1 auto;margin:0 0 0 6px;min-width:0;min-height:40px;display:block;line-height:40px;padding:0 18px;border-radius:20px;background:#0a181bd9;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:none}#threads .chip{flex:none}}
+@media (min-width:861px){body.cl #play{right:78px}body.cl #threads{right:264px}#threads{max-width:none;right:210px;flex-wrap:nowrap}.thq{order:9;flex:0 1 auto;margin:0 0 0 6px;min-width:0;min-height:40px;display:block;line-height:40px;padding:0 18px;border-radius:20px;background:#0a181bd9;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:none}#threads .chip{flex:none}}
 @media (max-width:1180px){#head{max-width:250px}#tagline{font-size:14px}.pill button{padding:0 11px}#threads .k{display:none}}
 @media (max-width:860px){
  #head{left:18px;top:14px}#brand .mark{font-size:29px}#tagline{font-size:14px;max-width:62vw}.inbox{position:fixed;right:12px;top:66px}.inb{padding:16px 16px 90px}.topics div{grid-template-columns:1fr;gap:4px}.lead{padding:14px 16px 0}
