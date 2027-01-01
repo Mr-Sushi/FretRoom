@@ -41,7 +41,7 @@ export function about(lang, d, r) {
   <p>FretRoom 是一个可以走进去看的文献库，收集的论文都和一件事有关：技术，尤其是 AI，怎样和人一起学音乐、做音乐、演奏音乐。房间里的乐器和架子各对应一类文献，点一下就能看到。</p>
   <h3>主题：Human–AI Musicking</h3>
   <p>Musicking 出自音乐学者 Christopher Small 1998 年的同名著作。他认为音乐是人们一起参与的活动，演奏、排练、聆听、跳舞都算。2023 年，${d.link('vear23', 'Vear、Benford 等人')}提出 Human-AI Musicking 框架，把 AI 也算作参与者；2025 年 ${d.link('miles25', 'Miles 等人')}继续使用这个说法。</p>
-  <p>这个词已经有人在用，但还很新，不像 More-than-Human 那样在 HCI 里人人都知道。所以这里的四个主题各对应一个更经典的理论。</p>
+  <p>这个说法还比较新，所以这里的四个主题各对应一个更经典的理论。</p>
   ${d.topics}
   <h3>三个区域</h3>
   <p>左边的唱片架放<b>理论</b>，${d.why} 篇。右边的工具架放<b>方法</b>，${d.how} 篇。中间的十二件乐器放<b>系统</b>，${d.what} 篇，每件乐器代表一类研究。</p>
@@ -57,7 +57,7 @@ export function about(lang, d, r) {
   <p>FretRoom is a literature hub you can walk into. Every paper here relates to one question: how people and technology, AI above all, learn, make and perform music together. Each instrument and shelf in the room stands for one group of papers. Click it to see them.</p>
   <h3>The theme: Human–AI Musicking</h3>
   <p>Musicking comes from a 1998 book of that name by the music scholar Christopher Small. He argued that music is something people do together, so playing, rehearsing, listening and dancing all count. In 2023 ${d.link('vear23', 'Vear, Benford and colleagues')} proposed a Human-AI Musicking framework that treats AI as one of those taking part, and in 2025 ${d.link('miles25', 'Miles and colleagues')} took the term further.</p>
-  <p>The term is in use, but it is young, and it is not common knowledge in HCI the way more-than-human design is. So each of the four topics here is matched with an older, well-known theory.</p>
+  <p>The term is still young, so each of the four topics here is matched with an older, well-known theory.</p>
   ${d.topics}
   <h3>Three areas</h3>
   <p>The record shelf on the left holds <b>theory</b> (${d.why}). The tool shelf on the right holds <b>methods</b> (${d.how}). The twelve instruments in the middle hold <b>systems</b> (${d.what}), one group of studies for each instrument.</p>
