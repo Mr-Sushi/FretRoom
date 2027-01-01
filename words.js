@@ -2,7 +2,7 @@
 export const TX = {
   zh: {
     tag: ['Human\u2060–\u2060AI Musicking 文献库', '研究人和 AI 怎样一起学音乐、做音乐'],
-    over: '全景', all: '全部文献', allS: '文献', time: '时间线', list: '列表', about: '关于', topics: '按主题看', play: '播放音乐', solo: '听这件乐器', stop: '停止', snd: '声音', lang: 'Switch to English', langs: 'EN',
+    over: '全景', all: '全部文献', allS: '文献', time: '时间线', list: '列表', about: '关于', topics: '按主题看', play: '播放音乐', solo: '听这件乐器', stop: '停止', fetch: '正在载入音乐', noMusic: '音乐没有载入，请再点一次。', snd: '声音', lang: 'Switch to English', langs: 'EN',
     hint: '拖动画面可以转动视角，点乐器或架子看文献', hintT: '左右滑动画面，点乐器或架子看文献',
     n: n => `${n} 篇`, readN: (n, r) => r ? `${n} 篇，读过 ${r} 篇` : `${n} 篇`, back: '返回', staff: n => `五线谱上的 ${n} 篇`, rest: n => `另外 ${n} 篇`, only: (l, n) => `只看“${l}”，共 ${n} 篇`, showAll: '显示全部', nothing: l => `这一类里没有“${l}”的文献。`,
     open: '打开原文', openB: '查看这本书', read: '已读', unread: '标为已读', star: '收藏', starred: '已收藏', cite: '复制引用', bib: '复制 BibTeX', copied: '已复制',
@@ -18,7 +18,7 @@ export const TX = {
   },
   en: {
     tag: ['A literature hub for Human\u2060–\u2060AI Musicking', 'How people and AI learn and make music together'],
-    over: 'Room', all: 'All papers', allS: 'Papers', time: 'Timeline', list: 'List', about: 'About', topics: 'By topic', play: 'Play music', solo: 'Hear this one', stop: 'Stop', snd: 'Sound', lang: '切换到中文', langs: '中',
+    over: 'Room', all: 'All papers', allS: 'Papers', time: 'Timeline', list: 'List', about: 'About', topics: 'By topic', play: 'Play music', solo: 'Hear this one', stop: 'Stop', fetch: 'Loading the music', noMusic: 'The music did not load. Please try again.', snd: 'Sound', lang: '切换到中文', langs: '中',
     hint: 'Drag to look around. Click an instrument or a shelf to see its papers.', hintT: 'Swipe to look around. Tap an instrument or a shelf.',
     n: n => `${n} ${n === 1 ? 'paper' : 'papers'}`, readN: (n, r) => `${n} ${n === 1 ? 'paper' : 'papers'}${r ? `, ${r} read` : ''}`, back: 'Back', staff: n => `${n} on the staff`, rest: n => `${n} more`, only: (l, n) => `Only “${l}”: ${n}`, showAll: 'Show all', nothing: l => `No papers on “${l}” in this group.`,
     open: 'Open the paper', openB: 'Find this book', read: 'Read', unread: 'Mark as read', star: 'Star', starred: 'Starred', cite: 'Copy citation', bib: 'Copy BibTeX', copied: 'Copied',
@@ -47,13 +47,16 @@ export function about(lang, d, r) {
   <p>左边的唱片架放<b>理论</b>，${d.why} 篇。右边的工具架放<b>方法</b>，${d.how} 篇。中间的十二件乐器放<b>系统</b>，${d.what} 篇，每件乐器代表一类研究。</p>
   <h3>五线谱怎么看</h3>
   <p>乐器上方的每个音符是一篇重点文献，从左到右按年份排。空心是还没读，实心是读过。点“播放音乐”，乐器会陆续加入并开始演奏，正在响的音符会变成金色。没放到五线谱上的文献，在左边的清单和“全部文献”里都能找到。</p>
+  <h3>音乐</h3>
+  <p>播放的是帕赫贝尔的《D 大调卡农》，17 世纪末的作品，这里重新编给房间里的十二件乐器：吉他先起头，其他乐器一个个跟进来。五线谱上写的，就是每件乐器在曲子里的旋律。打开任何一件乐器，点“听这件乐器”可以单独听它。</p>
+  <p>声音来自真实乐器的录音：<a href="https://github.com/sgossner/VSCO-2-CE" target="_blank" rel="noopener">VSCO 2 CE</a>、<a href="https://github.com/sgossner/VCSL" target="_blank" rel="noopener">VCSL</a>、<a href="https://github.com/sfzinstruments/virtuosity_drums" target="_blank" rel="noopener">Virtuosity Drums</a> 和 <a href="https://github.com/freepats/spanish-classical-guitar" target="_blank" rel="noopener">FreePats 西班牙古典吉他</a>（CC0），<a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano</a>（Alexander Holm，CC BY 3.0），Karoryfer 的电吉他（取自 <a href="https://github.com/nbrosowsky/tonejs-instruments" target="_blank" rel="noopener">tonejs-instruments</a>，CC BY 3.0），<a href="https://github.com/peastman/sso" target="_blank" rel="noopener">Sonatina Symphonic Orchestra</a> 的合唱（Mattias Westlund，CC Sampling Plus 1.0）。古筝声部用的是和它很像的越南筝。只有“AI 作曲”的键盘声是合成的。</p>
   <h3>文献从哪里来</h3>
   <p>一共 ${d.total} 篇，每篇都有作者、年份、出处、链接和一句中英文介绍。优先选 CHI、UIST、DIS、C&amp;C、IUI、NIME、TOCHI 和 IJHCS，再补上 NeurIPS、ISMIR、ACM MM、IEEE 的论文和几本经典著作。</p>
   <h3>${owner ? '添加和审核' : '推荐文献'}</h3>
   <p>${owner ? '你可以在任何一类清单的底部添加文献，贴上 BibTeX 会自动填好。别人只能推荐，推荐会先进“待审核”，你点了“通过”才会加进来。对方需要有 Contributor 权限才能直接在页面里提交；只有查看权限的人，可以把推荐内容复制下来发给你。' : `想推荐一篇文献，可以点任何一类清单底部的“推荐一篇文献”。填好后会打开 GitHub，点一下就能提交（需要 GitHub 账号）。站主看过、觉得合适，才会加进来。`}</p>
   <h3>使用时请注意</h3>
   <p>介绍主要根据摘要写成，没有逐篇读全文。其中 10 篇查不到公开摘要，介绍写得比较简单。引用之前请看原文。</p>
-  <p>书目信息和摘要主要查自 OpenAlex、PubMed 和 SciSpace。三维模型、唱片封面和旋律都是为这个页面做的。</p>` : `
+  <p>书目信息和摘要主要查自 OpenAlex、PubMed 和 SciSpace。三维模型和唱片封面是为这个页面做的。</p>` : `
   <p>FretRoom is a literature hub you can walk into. Every paper here relates to one question: how people and technology, AI above all, learn, make and perform music together. Each instrument and shelf in the room stands for one group of papers. Click it to see them.</p>
   <h3>The theme: Human–AI Musicking</h3>
   <p>Musicking comes from a 1998 book of that name by the music scholar Christopher Small. He argued that music is something people do together, so playing, rehearsing, listening and dancing all count. In 2023 ${d.link('vear23', 'Vear, Benford and colleagues')} proposed a Human-AI Musicking framework that treats AI as one of those taking part, and in 2025 ${d.link('miles25', 'Miles and colleagues')} took the term further.</p>
@@ -63,11 +66,14 @@ export function about(lang, d, r) {
   <p>The record shelf on the left holds <b>theory</b> (${d.why}). The tool shelf on the right holds <b>methods</b> (${d.how}). The twelve instruments in the middle hold <b>systems</b> (${d.what}), one group of studies for each instrument.</p>
   <h3>Reading the staves</h3>
   <p>Each note above an instrument is one selected paper, placed by year from left to right. Open notes are unread, filled notes have been read. Choose “Play music” and the instruments join in one after another; the note that is sounding turns gold. Papers that are not on a staff are in the list on the left and under “All papers”.</p>
+  <h3>The music</h3>
+  <p>It is Pachelbel's Canon in D, written in the late 17th century and arranged here for the twelve stations: the guitar starts alone and the others join one by one. Each staff shows the melody its instrument plays in the piece. Open an instrument and choose “Hear this one” to listen to it alone.</p>
+  <p>The sounds are recordings of real instruments: <a href="https://github.com/sgossner/VSCO-2-CE" target="_blank" rel="noopener">VSCO 2 CE</a>, <a href="https://github.com/sgossner/VCSL" target="_blank" rel="noopener">VCSL</a>, <a href="https://github.com/sfzinstruments/virtuosity_drums" target="_blank" rel="noopener">Virtuosity Drums</a> and the <a href="https://github.com/freepats/spanish-classical-guitar" target="_blank" rel="noopener">FreePats Spanish classical guitar</a> (CC0); <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano</a> by Alexander Holm (CC BY 3.0); Karoryfer's electric guitar from <a href="https://github.com/nbrosowsky/tonejs-instruments" target="_blank" rel="noopener">tonejs-instruments</a> (CC BY 3.0); and the chorus of <a href="https://github.com/peastman/sso" target="_blank" rel="noopener">Sonatina Symphonic Orchestra</a> by Mattias Westlund (CC Sampling Plus 1.0). The guzheng part is played on a Vietnamese đàn tranh, a close relative. Only the keyboard of the composing station is synthesised.</p>
   <h3>Where the papers come from</h3>
   <p>${d.total} works, each with authors, year, venue, link and a one-sentence summary in Chinese and English. CHI, UIST, DIS, C&amp;C, IUI, NIME, TOCHI and IJHCS came first, followed by NeurIPS, ISMIR, ACM MM, IEEE and a few classic books.</p>
   <h3>${owner ? 'Adding and reviewing' : 'Suggesting papers'}</h3>
   <p>${owner ? 'You can add a paper at the foot of any list; pasted BibTeX fills in the form. Other people can only suggest. Their suggestions wait under “To review” and join the library when you approve them. They need Contributor access to submit inside the page; people who can only view can copy the text and send it to you.' : `To suggest a paper, use “Suggest a paper” at the foot of any list. It opens GitHub with everything filled in, and one click sends it (you need a GitHub account). The owner reads it first, and it joins the library once approved.`}</p>
   <h3>Please note</h3>
   <p>The summaries are based mainly on abstracts; the full texts were not read one by one. For 10 papers no public abstract was found, so their summaries are brief. Please read the paper before citing it.</p>
-  <p>Bibliographic details and abstracts were looked up mainly in OpenAlex, PubMed and SciSpace. The 3D models, record covers and melodies were made for this page.</p>`;
+  <p>Bibliographic details and abstracts were looked up mainly in OpenAlex, PubMed and SciSpace. The 3D models and record covers were made for this page.</p>`;
 }

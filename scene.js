@@ -136,7 +136,8 @@ export async function createStage(canvas, { frame, works, base = '', progress = 
   const sections = Object.fromEntries(frame.sections.map(s => [s.id, s])), notes = [], staff = {}, clefOf = {}, byYear = (p, q) => p.y - q.y || p.id.localeCompare(q.id);
   const feat = works.filter(w => !w.x); const lineMat = new THREE.MeshBasicMaterial({ color: 0xe9c684, transparent: true, opacity: .72, toneMapped: false, depthWrite: false });
   let clefs = {}; try { await document.fonts.load('120px "Noto Music"', '\u{1D11E}\u{1D122}'); } catch (e) {}
-  const clefTex = ch => clefs[ch] ||= (() => { const c = document.createElement('canvas'); c.width = 160; c.height = 320; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.font = '200px "Noto Music"'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText(ch, 80, 215); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t; })();
+  const clefTex = ch => clefs[ch] ||= (() => { const c = document.createElement('canvas'); c.width = 160; c.height = 320; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.font = '200px "Noto Music"'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; if (ch === 'drum') for (const x of [58, 86]) g.fillRect(x, 122, 15, 76); else g.fillText(ch, 80, 215); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t; })();
+  const WRITTEN = { guitar: { ch: '\u{1D11E}', mid: 41, sh: 7 }, drums: { ch: 'drum', mid: 41, sh: 0 } };   // guitar music is written an octave above its sound, drums have a clef of their own
   function setStaff(id, W) {                                    // W: the papers of one station, in order of year; the melody in the frame has one note for each
     const old = staff[id]; if (old) for (const m of [old.mesh, old.clef]) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
     const [x, y, z, w, r, amp] = STAVES[id], s = sections[id], c = B(x, y, z), a = rad(r), dir = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), fw = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), up = new THREE.Vector3(0, 1, 0);
@@ -144,15 +145,21 @@ export async function createStage(canvas, { frame, works, base = '', progress = 
     const at = (t, o) => pos(t).addScaledVector(upv(t), o); const G = [];
     const seg = (t0, t1, o, n = 44, rr = .0026) => { const P = []; for (let i = 0; i <= n; i++) P.push(at(t0 + (t1 - t0) * i / n, o)); G.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P), n, rr, 4, false)); };
     for (let k = -2; k <= 2; k++) seg(-1, 1, k * SP);
-    const mel = s.m.slice(0, W.length), mine = [], room = Math.min(1, .8 * w / Math.max(1, mel.length) / (SP * 1.35)), st = s.m.map(m => step(m[0])), mean = st.reduce((p, q) => p + q, 0) / st.length; let best = clefOf[id] || null;
+    const mel = s.m.slice(0, W.length), mine = [], room = Math.min(1, .8 * w / Math.max(1, mel.length) / (SP * 1.35)), st = s.m.map(m => step(m[0])), mean = st.reduce((p, q) => p + q, 0) / st.length; let best = clefOf[id] || WRITTEN[id] || null;
     if (!best) for (const [ch, mid] of [['\u{1D11E}', 41], ['\u{1D122}', 29]]) for (const sh of [0, 7, -7]) { const e = Math.abs(mean + sh - mid) + Math.abs(sh) * .25; if (!best || e < best.e) best = { e, ch, mid, sh }; } clefOf[id] = best;
     const basis = t => { const e = .01, tx = pos(t + e).sub(pos(t - e)).normalize(), u = upv(t), n = new THREE.Vector3().crossVectors(tx, u).normalize(); return new THREE.Matrix4().makeBasis(tx, new THREE.Vector3().crossVectors(n, tx), n); };
     const cl = new THREE.Mesh(new THREE.PlaneGeometry(SP * 4.2, SP * 8.4), new THREE.MeshBasicMaterial({ map: clefTex(best.ch), color: 0xf0d9a6, transparent: true, depthWrite: false, toneMapped: false })); cl.position.copy(at(-.88, 0)); cl.quaternion.setFromRotationMatrix(basis(-.88)); cl.renderOrder = 5; scene.add(cl);
     mel.forEach((m, i) => {
       const t = -.68 + 1.6 * (i + .5) / mel.length, p = step(m[0]) + best.sh - best.mid; for (let l = 6; l <= Math.abs(p); l += 2) seg(t - .05 * 1.5 / w, t + .05 * 1.5 / w, Math.sign(p) * l * SP / 2, 2);
-      mine.push({ w: W[i], s: id, pos: at(t, p * SP / 2), q: basis(t), up: p < 0 ? 1 : -1, room, m, lit: 0 });
+      mine.push({ w: W[i], i, s: id, pos: at(t, p * SP / 2), q: basis(t), up: p < 0 ? 1 : -1, room, m, lit: 0 });
     });
     const g = mergeTubes(G), mesh = new THREE.Mesh(g, lineMat.clone()); mesh.renderOrder = 4; scene.add(mesh); staff[id] = { mesh, clef: cl, left: at(-1.03, 0), mid: at(0, 0), w, notes: mine, sign: W.map(q => q.id + q.y + q.th).join() }; groups['staff:' + id] ||= { glow: 1, goal: 1, lift: 0 };
+  }
+  function cue() {                                              // every note that is played belongs to the note on the staff at that place in the round, and takes its colour
+    tunes = {}; if (!piece) return; for (const id in piece.parts) {
+      const N = staff[id] && staff[id].notes; if (!N || !N.length) continue; joins[id] = piece.parts[id][0][1]; const n = {};
+      tunes[id] = piece.parts[id].map(q => { const at = q[1] % LOOP, v = q[3] || ''; let k = N.length - 1; while (k > 0 && N[k].m[1] > at + .02) k--; n[v] = (n[v] || 0) + 1; return { m: q, j: n[v], k, c: tint(N[k].w) }; });
+    }
   }
   const allNotes = () => { notes.length = 0; for (const id in STAVES) notes.push(...staff[id].notes); notes.length = Math.min(notes.length, CAP); };
   for (const id in STAVES) setStaff(id, feat.filter(q => q.s === id).sort(byYear));
@@ -187,7 +194,7 @@ export async function createStage(canvas, { frame, works, base = '', progress = 
   const pinned = () => (sel && cards.find(c => c.w.id === sel && c.w.s === view)) || null;    // the chosen paper, when it is a card
 
   // ---------------------------------------------------------------- state
-  let now = {}, paused = false, thread = null, read = new Set(), view = 'over', hot = null, sel = null, beat = null, joins = {}, tunes = {}, level = {}, pads = { l: 0, r: 0, t: 0, b: 0 }, alive = 3, W = 1, H = 1;
+  let now = {}, paused = false, thread = null, read = new Set(), view = 'over', hot = null, sel = null, beat = null, piece = null, joins = {}, tunes = {}, level = {}, pads = { l: 0, r: 0, t: 0, b: 0 }, alive = 3, W = 1, H = 1;
   const col = new THREE.Color(), M4 = new THREE.Matrix4(), ivory = new THREE.Color('#fff6e2'), gold = new THREE.Color('#ffcf5c'), coral = new THREE.Color('#ff7d57'), tc = Object.fromEntries(Object.entries(COLOR).map(([k, v]) => [k, new THREE.Color(v)]));
   const inside = {};                                          // who has come in so far
   const tint = w => { const c = (tc[(w.th || '')[0]] || gold).clone().convertLinearToSRGB(); return [c.r, c.g, c.b]; }, wake = (n = 2) => { alive = Math.max(alive, n); };
@@ -275,10 +282,10 @@ export async function createStage(canvas, { frame, works, base = '', progress = 
     for (const g in groups) { const q = groups[g], d = q.goal - q.glow; if (Math.abs(d) > .004) { q.glow += d * .1; busy = true; } else q.glow = q.goal; }
     for (const id in staff) { const k = groups['staff:' + id].glow; staff[id].mesh.material.opacity = Math.min(1, .72 * k); staff[id].clef.material.opacity = Math.min(1, k); }
     for (const [a, on] of [['uHotA', hot && pidOf[hot]], ['uSelA', sel && pidOf[sel]]]) { const d = (on ? 1 : 0) - U[a].value; if (Math.abs(d) > .005) { U[a].value += d * .22; busy = true; } else U[a].value = on ? 1 : 0; }
-    const T = beat ? beat() : null, mv = motion.update(now, { t: T, who: joins, tunes }); level = mv.level; if (mv.moving) busy = true;
+    const T = beat ? beat() : null, mv = motion.update(now, { t: T, beats: piece ? piece.beats : 0, who: joins, tunes }); level = mv.level; if (mv.moving) busy = true;
     for (const g in groups) { const q = groups[g], id = g === 'tanggu' ? 'gong' : g, d = (level[id] || 0) - q.lift; if (STAVES[id]) { if (Math.abs(d) > .004) { q.lift += d * (d > 0 ? .5 : .12); busy = true; } else q.lift = level[id] || 0; } }
     if (beat) { let more = false; for (const id in joins) if (!inside[id] && T != null && T >= joins[id] - .6) inside[id] = more = true; if (more) shade(); }
-    if (beat) { let ch = false; for (const n of notes) { const at = T == null || joins[n.s] == null || T < joins[n.s] + .01 && n.m[1] !== joins[n.s] % LOOP ? -1 : T % LOOP, on = at >= n.m[1] && at < n.m[1] + Math.max(.3, n.m[2]), g = on ? 1 : n.lit * .86; if (Math.abs(g - n.lit) > .004) { n.lit = g; ch = true; } else n.lit = on ? 1 : 0; } if (ch) paint(); busy = true; }
+    if (beat) { let ch = false; for (const n of notes) { const on = T != null && mv.sounding[n.s]?.has(n.i), g = on ? 1 : n.lit * .86; if (Math.abs(g - n.lit) > .004) { n.lit = g; ch = true; } else n.lit = on ? 1 : 0; } if (ch) paint(); busy = true; }
     else if (notes.some(n => n.lit)) { for (const n of notes) n.lit = n.lit > .02 ? n.lit * .86 : 0; paint(); busy = true; }
     if (busy) wake(2); if (alive > 0) { alive--; pace(now); renderer.render(scene, camera); frameCb(); }
   }
@@ -294,10 +301,10 @@ export async function createStage(canvas, { frame, works, base = '', progress = 
     baked: id => !!pidOf[id],                                   // has a record or a tool of its own in the model
     library(list) {                                             // the papers as they are now: redraw the staves that changed, pin the rest to the doors
       now = Object.fromEntries(list.map(w => [w.id, w])); for (const id in STAVES) { const W = list.filter(w => w.s === id).sort(byYear); if (W.map(q => q.id + q.y + q.th).join() !== staff[id].sign) setStaff(id, W); else staff[id].notes.forEach(n => { n.w = now[n.w.id]; }); }
-      allNotes(); setCards(list.filter(w => w.z !== 'what' && !pidOf[w.id])); shade(); paint(); wake(6);
+      allNotes(); cue(); setCards(list.filter(w => w.z !== 'what' && !pidOf[w.id])); shade(); paint(); wake(6);
     },
-    play(fn, who) {                                             // fn: the clock of the music in beats, who: station -> the beat at which it comes in
-      beat = fn; joins = who || {}; for (const id in inside) delete inside[id]; if (fn) { tunes = {}; for (const id in STAVES) tunes[id] = staff[id].notes.map(n => ({ m: n.m, c: tint(n.w) })); } shade(); wake(4);
+    play(m) {                                                   // m: { t: the clock of the music in beats, beats: its length, parts: station -> [[pitch, beat, length, hand], ...] }, or null
+      piece = m; beat = m ? m.t : null; joins = {}; for (const id in inside) delete inside[id]; cue(); shade(); wake(4);
     },
     strike(id, work) { const n = staff[id] && staff[id].notes.find(n => n.w.id === work); if (n) { motion.strike(id, n.m[0], tint(n.w)); wake(4); } }, level: id => level[id] || 0, on(o, t, f) { over = o; tap = t; frameCb = f; },
     anchor(id) { const s = sections[id]; if (staff[id]) return toScreen(staff[id].left); if (id === 'why' || id === 'how') { const b = box(id === 'why' ? 'rtrunk' : 'ttrunk'); return toScreen(new THREE.Vector3((b.min.x + b.max.x) / 2, .02, b.max.z)); } if (s) { const q = { ...spec(id) }; const [x, z] = SHELF[id], a = rad(s.z === 'why' ? 23 : -23), cx = s.z === 'why' ? -4.3 : 4.3, lx = s.z === 'why' ? -.75 : x, lz = s.z === 'why' ? z - .165 : ({ clamps: 2.0, callipers: 2.0, chisels: 1.64, cables: 1.64, stethoscope: 1.365, forks: .80, notebook: .80 })[id]; return toScreen(B(cx + lx * Math.cos(a), -1.95 + lx * Math.sin(a), lz)); } return null; },

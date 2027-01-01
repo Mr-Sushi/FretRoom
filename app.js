@@ -56,15 +56,14 @@ function drawNav() {
 }
 
 // ---------------------------------------------------------------- music
-const ORDER = ['podium', 'guitar', 'drums', 'piano', 'strings', 'guzheng', 'winds', 'marimba', 'voice', 'synth', 'cabinet', 'gong'];   // two more join in every bar
 function drawPlay() {
-  const s = secOf(S.view), playing = snd.isPlaying(), z = zoneOf(S.view), show = playing || (z !== 'why' && z !== 'how' && !(S.work && !small()));
-  $('#play').innerHTML = show ? `<button class="go" id="b-play">${playing ? I.stop : I.play}${playing ? t('stop') : s ? t('solo') : t('play')}</button>` : '';
+  const s = secOf(S.view), on = snd.isPlaying(), wait = snd.isLoading(), z = zoneOf(S.view), show = on || wait || (z !== 'why' && z !== 'how' && !(S.work && !small()));
+  $('#play').innerHTML = show ? `<button class="go${wait ? ' wait' : ''}" id="b-play">${on || wait ? I.stop : I.play}${wait ? t('fetch') : on ? t('stop') : s ? t('solo') : t('play')}</button>` : '';
 }
 function halt() { snd.stop(); S.solo = null; stage && stage.play(null); drawPlay(); }
-function togglePlay() {
-  if (snd.isPlaying()) return halt(); const s = secOf(S.view), tr = {}; for (const q of s ? [s] : frame.sections.filter(q => q.m)) tr[q.id] = q.m;
-  S.sound = true; const who = s ? { [s.id]: 0 } : Object.fromEntries(ORDER.map((id, i) => [id, 4 * Math.floor(i / 2)])), f = snd.play(tr, who); S.solo = s ? s.id : null; if (f && stage) stage.play(f, who); drawNav(); drawPlay();
+async function togglePlay() {                                      // a station by itself when one is open, otherwise the whole piece
+  if (snd.isPlaying() || snd.isLoading()) return halt(); const s = secOf(S.view), id = s && s.m ? s.id : null; S.sound = true; S.solo = id; const p = snd.play(id); drawNav(); drawPlay();
+  try { const m = await p; if (m && stage) stage.play(m); if (m) snd.ahead('notes'); } catch (e) { S.solo = null; toast(t('noMusic')); } drawPlay();
 }
 function ring(id) { const w = find(id), s = w && secs[w.s]; if (!s || !s.m || snd.isPlaying()) return; const i = feats(w.s).findIndex(x => x.id === id); if (!s.m[i]) return; if (S.sound) snd.note(w.s, s.m[i][0]); stage && stage.strike(w.s, id); }   // one paper, one note: the instrument plays it
 
@@ -253,7 +252,7 @@ async function copy(s) { try { await navigator.clipboard.writeText(s); toast(t('
 function setThread(h) { S.thread = S.thread === h ? null : h; hint(false); stage && stage.thread(S.thread); drawNav(); drawPanel(); drawCard(); drawLabels(); if (S.sheet) drawSheet(); }
 document.addEventListener('click', async e => {
   const b = e.target.closest('button,[data-go],[data-w]'); if (!b) return; const d = b.dataset;
-  if (b.id === 'brand') return to('over'); if (b.id === 'b-lang') { S.lang = zh() ? 'en' : 'zh'; mem.set('overtones.lang', S.lang); drawNav(); drawPanel(); drawCard(); drawPlay(); drawLabels(); drawSheet(); hint(); return; } if (b.id === 'b-snd') { S.sound = !S.sound; if (S.sound) { snd.unlock(); ring('huang10'); } else halt(); return drawNav(); } if (b.id === 'b-play') return togglePlay();
+  if (b.id === 'brand') return to('over'); if (b.id === 'b-lang') { S.lang = zh() ? 'en' : 'zh'; mem.set('overtones.lang', S.lang); drawNav(); drawPanel(); drawCard(); drawPlay(); drawLabels(); drawSheet(); hint(); return; } if (b.id === 'b-snd') { S.sound = !S.sound; if (S.sound) { snd.unlock(); snd.ahead('notes'); ring('huang10'); } else halt(); return drawNav(); } if (b.id === 'b-play') return togglePlay();
   if (d.ans) return decide(d.ans, d.sid, d.by); if (d.undo) { b.disabled = true; return store.withdraw(d.undo).catch(() => toast(t('fail'))); }
   if (d.th) return setThread(d.th); if (d.w) { hover(null); return to('w-' + d.w); } if ('stage' in d) { const w = find(S.work), { x, u1, e, z, ...k } = w; try { await store.addWork({ ...k, x: 0 }); sync(); drawPanel(); drawCard(); drawLabels(); ring(w.id); toast(t('saved')); } catch (y) { toast(t('fail')); } return; }
   if ('edit' in d) { S.edit = S.work; S.fix = null; S.from = 'w-' + S.work; return to('add'); } if (d.add) { S.edit = S.fix = null; S.at = S.from = d.add; return to('add'); } if (d.go === 'add') { S.edit = S.fix = null; S.at = S.sec; S.from = S.sheet || S.view; return to('add'); } if ('quit' in d) { if (!S.edit && !S.fix) mem.set(DRAFT, ''); S.fix = null; return to(S.from || 'list'); } if (d.go) { hover(null); return to(d.go); }
@@ -288,4 +287,6 @@ function tune(p) { const N = 12, ys = [44, 36, 28, 32, 20, 28, 36, 24, 16, 24, 1
   try { stage = await createStage($('#stage'), { frame, works, progress: tune }); window.__stage = stage; sync(); stage.on((h, x, y) => hover(h, x, y), h => { if (!h) return; hover(null); h.work ? to('w-' + h.work) : to(h.place); }, place); stage.read(new Set(Object.entries(store.allMarks()).filter(([, m]) => m.read).map(([i]) => i))); if (S.thread) stage.thread(S.thread); }
   catch (err) { console.error(err); $('#load').classList.add('gone'); S.sheet = undefined; history.replaceState(null, '', '#list'); apply(); toast(t('err')); return; }
   const first = parse(); S.sheet = undefined; apply(); if (!first.sheet && first.view === 'over') stage.intro(); hint(true); setTimeout(() => $('#load').classList.add('gone'), 120); setTimeout(() => hint(false), 14000);
+  const net = navigator.connection || {}; if (!net.saveData && !/2g|3g/.test(net.effectiveType || '')) setTimeout(() => { snd.learn().catch(() => {}); snd.ahead('canon'); }, 4000);   // the music is there by the time it is asked for
+  $('#play').addEventListener('pointerover', () => { const s = secOf(S.view); if (!snd.isPlaying()) snd.ahead(s && s.m ? 'solo-' + s.id : 'canon'); });
 })();

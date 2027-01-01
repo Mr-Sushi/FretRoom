@@ -1,41 +1,42 @@
-// Every paper is a note. Twelve small synthesised instruments share one four-bar loop in D.
-let ctx, out, wet, loop = null; const cache = {}; export const BPM = 84, BEATS = 16;
-const hz = m => 440 * 2 ** ((m - 69) / 12);
-export function unlock() {
+// The music is Pachelbel's Canon, arranged for the twelve stations and made from recorded instruments.
+// canon.mp3 is the whole piece, solo-<station>.mp3 one station by itself, notes.mp3 single notes; music.json says what sounds when.
+let ctx, bus, fx, wet, now = null, turn = 0, wait = false, info = null, asked = null; const bytes = {}, sounds = {}, cache = {};
+export function unlock() {                                        // browsers allow sound only after a click
   if (!ctx) {
-    const A = window.AudioContext || window.webkitAudioContext; if (!A) return null; ctx = new A(); out = ctx.createGain(); out.gain.value = .54; const c = ctx.createDynamicsCompressor(); c.threshold.value = -15; c.ratio.value = 8; c.attack.value = .003; c.release.value = .18; out.connect(c).connect(ctx.destination);
-    const n = ctx.sampleRate * 2.2, ir = ctx.createBuffer(2, n, ctx.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); let lp = 0; for (let i = 0; i < n; i++) { const t = i / n; lp += ((Math.random() * 2 - 1) - lp) * (.75 - .55 * t); d[i] = lp * (1 - t) ** 3.2; } }
-    const cv = ctx.createConvolver(); cv.buffer = ir; wet = ctx.createGain(); wet.gain.value = .34; wet.connect(cv).connect(out);
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return null; ctx = new A(); bus = ctx.createGain(); bus.connect(ctx.destination);
+    fx = ctx.createGain(); fx.gain.value = .5; fx.connect(ctx.destination); const n = ctx.sampleRate * 2, ir = ctx.createBuffer(2, n, ctx.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); let lp = 0; for (let i = 0; i < n; i++) { const t = i / n; lp += ((Math.random() * 2 - 1) - lp) * (.75 - .55 * t); d[i] = lp * (1 - t) ** 3.2; } }
+    const cv = ctx.createConvolver(); cv.buffer = ir; wet = ctx.createGain(); wet.gain.value = .34; wet.connect(cv).connect(fx);
   }
   if (ctx.state === 'suspended') ctx.resume(); return ctx;
 }
+const get = async f => { const r = await fetch(f); if (!r.ok) throw new Error(`${f} ${r.status}`); return r; };
+export const learn = () => asked ||= get('music.json').then(r => r.json()).then(d => info = d).catch(e => { asked = null; throw e; });
+const fetched = n => bytes[n] ||= get(`${n}.mp3`).then(r => r.arrayBuffer()).catch(e => { delete bytes[n]; throw e; });
+const load = n => sounds[n] ||= fetched(n).then(b => ctx.decodeAudioData(b)).then(b => { delete bytes[n]; return b; }).catch(e => { delete sounds[n]; delete bytes[n]; throw e; });
+export const ahead = n => { if (!sounds[n]) fetched(n).catch(() => {}); };     // fetch a file before it is asked for
+
+// id: a station, or nothing for the whole piece. Resolves to { t, beats, parts } once it sounds: t() is the beat being heard, beats the length after which it starts again. Null if it was stopped meanwhile.
+export async function play(id) {
+  stop(); const c = unlock(), mine = ++turn; if (!c) return null; wait = true;
+  try {
+    const [d, b] = await Promise.all([learn(), load(id ? `solo-${id}` : 'canon')]); if (mine !== turn) return null;
+    const spb = 60 / d.bpm, beats = id ? d.solo : d.beats + d.rest, len = beats * spb, t0 = c.currentTime + .06, g = c.createGain(), live = []; let k = 0; g.connect(bus);
+    const more = () => { while (t0 + k * len < c.currentTime + 4) { const s = c.createBufferSource(); s.buffer = b; s.connect(g); s.start(Math.max(c.currentTime, t0 + k * len)); live.push(s); if (live.length > 3) live.shift(); k++; } };   // the last notes of one round ring on into the next
+    more(); now = { g, live, timer: setInterval(more, 700) }; wait = false;
+    return { beats, parts: id ? { [id]: d.alone[id] } : d.parts, t() { const x = (c.currentTime - Math.min(.3, c.outputLatency || 0) - t0 - d.lead) / spb; return x < 0 ? null : x; } };
+  } catch (e) { if (mine === turn) wait = false; throw e; }
+}
+export function stop() {
+  turn++; wait = false; if (!now) return; const { g, live, timer } = now, t = ctx.currentTime; now = null; clearInterval(timer);
+  g.gain.setValueAtTime(1, t); g.gain.linearRampToValueAtTime(0, t + .22); for (const s of live) try { s.stop(t + .25); } catch (e) {}
+}
+export const isPlaying = () => !!now, isLoading = () => wait;
+export async function note(id, m) {                               // one note of one station, from the nearest recorded pitch
+  const c = unlock(), asked = performance.now(); if (!c) return; let d, b; try { [d, b] = await Promise.all([learn(), load('notes')]); } catch (e) { return; } if (performance.now() - asked > 700 || now) return;
+  const [p, at, len] = d.singles[id].reduce((x, y) => Math.abs(y[0] - m) < Math.abs(x[0] - m) ? y : x), s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = id === 'drums' || id === 'gong' ? 1 : 2 ** ((m - p) / 12); g.gain.value = .9; s.connect(g).connect(bus); s.start(0, at, len);
+}
+
+// the tuning forks on the tool shelf and the needle on a record
 function buffer(key, secs, f) { if (cache[key]) return cache[key]; const sr = ctx.sampleRate, n = Math.floor(sr * secs), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0); f(d, sr, n); let p = 0; for (let i = 0; i < n; i++) p = Math.max(p, Math.abs(d[i])); for (let i = 0; i < n; i++) d[i] *= (p ? .9 / p : 1) * Math.min(1, (n - i) / (sr * .03)); return cache[key] = b; }
-const pluck = (bright, decay, body) => (f, secs) => (d, sr, n) => { const N = Math.round(sr / f), r = new Float32Array(N); let l = 0; for (let i = 0; i < N; i++) { const w = Math.random() * 2 - 1; l += (w - l) * bright; r[i] = l; } let j = 0, prev = 0; for (let i = 0; i < n; i++) { const a = r[j], b = r[(j + 1) % N], y = decay * (a * .5 + b * .5); r[j] = y; prev += (a - prev) * body; d[i] = prev; j = (j + 1) % N; } };
-const parts = (P) => f => (d, sr, n) => { for (const [k, a, t, det = 0] of P) { const w = 2 * Math.PI * f * k * (1 + det) / sr, q = Math.exp(-1 / (sr * t)); let e = a, ph = Math.random() * 6; if (f * k > sr * .45) continue; for (let i = 0; i < n; i++) { d[i] += e * Math.sin(w * i + ph) * Math.min(1, i / (sr * .002)); e *= q; } } };
-const skin = (drop, t, noise) => f => (d, sr, n) => { let p = 0, l = 0; for (let i = 0; i < n; i++) { const s = i / sr; p += 2 * Math.PI * f * (1 + drop * Math.exp(-s * 26)) / sr; l += ((Math.random() * 2 - 1) - l) * .5; d[i] = Math.sin(p) * Math.exp(-s / t) + .35 * Math.sin(p * 1.59) * Math.exp(-s / (t * .45)) + noise * l * Math.exp(-s * 55); } };
-const SHOT = { guitar: [pluck(.55, .9965, .55), 2.6, .85], guzheng: [pluck(.9, .9978, .9), 3, .95], podium: [pluck(.25, .9945, .22), 1.8, .95], piano: [parts([[1, 1, 1.5], [1, .5, 1.1, .0012], [2, .5, .9], [3, .28, .6], [4, .16, .4], [5, .1, .3], [6.03, .05, .2]]), 3, .5], cabinet: [parts([[1, 1, .9], [2.01, .15, .5], [4.1, .32, .22], [6.9, .1, .09]]), 1.8, .3], marimba: [parts([[1, 1, .34], [3.93, .28, .1], [9.5, .1, .035]]), 1.1, .7], drums: [skin(.9, .16, .6), .7, .5], gongL: [parts([[1, 1, 3.4], [1.47, .5, 2.6], [1.98, .6, 2.9, .003], [2.43, .34, 1.7], [3.02, .26, 1.4], [3.9, .2, .9], [5.2, .13, .6]]), 5, .75], gong: [skin(.55, .3, .35), 1, .62] };
-function shot(id, m, t, vel) { const k = id === 'gong' && m < 45 ? 'gongL' : id, [f, secs, g] = SHOT[k], b = buffer(k + m, secs, f(hz(m), secs)), s = ctx.createBufferSource(), a = ctx.createGain(); s.buffer = b; a.gain.value = g * vel; s.connect(a); a.connect(out); a.connect(wet); s.start(t); return s; }
-function tone(id, m, t, dur, vel) {
-  const f = hz(m), a = ctx.createGain(), stop = t + dur + .5, os = []; const osc = (type, k, g, det = 0) => { const o = ctx.createOscillator(), q = ctx.createGain(); o.type = type; o.frequency.value = f * k; o.detune.value = det; q.gain.value = g; o.connect(q); o.start(t); o.stop(stop); os.push(o); return q; };
-  const env = (at, peak, rel) => { a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(peak * vel, t + at); a.gain.setValueAtTime(peak * vel, Math.max(t + at, t + dur - .05)); a.gain.linearRampToValueAtTime(0, t + dur + rel); };
-  const vib = (rate, cents) => { const l = ctx.createOscillator(), g = ctx.createGain(); l.frequency.value = rate; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(cents, t + .5); l.connect(g); for (const o of os) g.connect(o.detune); l.start(t); l.stop(stop); };
-  const filt = (type, fr, q = .8) => { const x = ctx.createBiquadFilter(); x.type = type; x.frequency.value = fr; x.Q.value = q; return x; };
-  if (id === 'strings') { const l = filt('lowpass', 1500 + f); for (const d of [-7, 6]) osc('sawtooth', 1, .3, d).connect(l); l.connect(a); vib(5.2, 11); env(.14, .46, .3); }
-  else if (id === 'winds') { osc('sine', 1, .8).connect(a); osc('triangle', 2, .13).connect(a); const n = ctx.createBufferSource(), nb = buffer('noise', 1.5, d => { for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }), h = filt('bandpass', f * 2, 2), g = ctx.createGain(); n.buffer = nb; n.loop = true; g.gain.value = .06; n.connect(h).connect(g).connect(a); n.start(t); n.stop(stop); vib(5, 9); env(.07, .32, .18); }
-  else if (id === 'voice') { const s = osc('sawtooth', 1, .9), u = osc('sawtooth', 1, .5, 8); for (const [fr, q, g] of [[640, 7, 1], [1120, 9, .55], [2500, 10, .22]]) { const b = filt('bandpass', fr, q), y = ctx.createGain(); y.gain.value = g; s.connect(b); u.connect(b); b.connect(y).connect(a); } vib(5.4, 16); env(.12, .62, .3); }
-  else { const l = filt('lowpass', 500, 5); l.frequency.setValueAtTime(3200, t); l.frequency.exponentialRampToValueAtTime(500, t + .28); osc('square', 1, .3).connect(l); osc('sawtooth', .5, .2, 5).connect(l); l.connect(a); env(.005, .34, .12); }
-  a.connect(out); a.connect(wet); return { stop: x => { try { a.gain.cancelScheduledValues(x); a.gain.setTargetAtTime(0, x, .04); os.forEach(o => o.stop(x + .3)); } catch (e) {} } };
-}
-const one = (id, m, t, dur, vel) => SHOT[id] ? shot(id, m, t, vel) : tone(id, m, t, dur, vel);
-export function note(id, m, vel = .8) { if (!unlock()) return; one(id, m, ctx.currentTime + .01, .7, vel); }
-export function fork() { if (!unlock()) return; const t = ctx.currentTime, g = ctx.createGain(); g.gain.setValueAtTime(.16, t); g.gain.exponentialRampToValueAtTime(.0005, t + 1.8); const o = ctx.createOscillator(); o.frequency.value = 440; o.connect(g); g.connect(out); g.connect(wet); o.start(t); o.stop(t + 1.9); }
-export function needle() { if (!unlock()) return; const b = buffer('needle', .9, (d, sr) => { for (let i = 0; i < d.length; i++) { const s = i / sr; d[i] = (Math.random() * 2 - 1) * .05 * Math.exp(-s * 2) + (Math.random() > .9994 ? (Math.random() - .5) * 1.4 : 0) + Math.sin(2 * Math.PI * 90 * s) * Math.exp(-s * 40); } }), s = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = .22; s.buffer = b; s.connect(g).connect(out); s.start(); }
-const MIX = { guitar: .8, piano: .62, strings: .62, winds: .55, drums: .6, voice: .5, guzheng: .55, synth: .42, cabinet: .55, podium: .95, gong: .75, marimba: .8 };
-export function play(tracks, joins = {}) {                      // tracks: { station: [[pitch, beat, length], ...] }, joins: the beat at which a station comes in. Returns a clock in beats
-  stop(); if (!unlock()) return null; const spb = 60 / BPM, t0 = ctx.currentTime + .12, live = []; let bar = 0, timer; const solo = Object.keys(tracks).length === 1;
-  const fill = () => { while (t0 + bar * BEATS * spb < ctx.currentTime + 1.2) { const first = bar * BEATS; for (const id in tracks) for (const [m, b, l] of tracks[id]) { if (first + b < (joins[id] || 0)) continue; const at = t0 + (first + b) * spb, x = one(id, m, at, l * spb * .96, solo ? .95 : MIX[id]); live.push([at + 6, x]); } bar++; } while (live.length && live[0][0] < ctx.currentTime) live.shift(); };
-  fill(); timer = setInterval(fill, 300); loop = { stop() { clearInterval(timer); const n = ctx.currentTime; for (const [, x] of live) { try { x.stop(n + .02); } catch (e) {} } } };
-  return () => { const b = (ctx.currentTime - Math.min(.3, ctx.outputLatency || 0) - t0) / spb; return b < 0 ? null : b; };   // what is being heard now, loudspeaker delay included
-}
-export function stop() { if (loop) { const l = loop; loop = null; l.stop(); } }
-export const isPlaying = () => !!loop;
+export function fork() { if (!unlock()) return; const t = ctx.currentTime, g = ctx.createGain(); g.gain.setValueAtTime(.16, t); g.gain.exponentialRampToValueAtTime(.0005, t + 1.8); const o = ctx.createOscillator(); o.frequency.value = 440; o.connect(g); g.connect(fx); g.connect(wet); o.start(t); o.stop(t + 1.9); }
+export function needle() { if (!unlock()) return; const b = buffer('needle', .9, (d, sr) => { for (let i = 0; i < d.length; i++) { const s = i / sr; d[i] = (Math.random() * 2 - 1) * .05 * Math.exp(-s * 2) + (Math.random() > .9994 ? (Math.random() - .5) * 1.4 : 0) + Math.sin(2 * Math.PI * 90 * s) * Math.exp(-s * 40); } }), s = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = .22; s.buffer = b; s.connect(g).connect(fx); s.start(); }
