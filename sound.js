@@ -10,7 +10,7 @@ export function unlock() {                                        // browsers al
   if (ctx.state === 'suspended') ctx.resume(); return ctx;
 }
 const get = async f => { const r = await fetch(f); if (!r.ok) throw new Error(`${f} ${r.status}`); return r; };
-export const learn = () => asked ||= get('music.json?v=94e212c3').then(r => r.json()).then(d => info = d).catch(e => { asked = null; throw e; });
+export const learn = () => asked ||= get('music.json?v=2e8b79ae').then(r => r.json()).then(d => info = d).catch(e => { asked = null; throw e; });
 const fetched = n => bytes[n] ||= get(`${n}.mp3`).then(r => r.arrayBuffer()).catch(e => { delete bytes[n]; throw e; });
 const load = n => sounds[n] ||= fetched(n).then(b => ctx.decodeAudioData(b)).then(b => { delete bytes[n]; return b; }).catch(e => { delete sounds[n]; delete bytes[n]; throw e; });
 export const ahead = n => { if (!sounds[n]) fetched(n).catch(() => {}); };     // fetch a file before it is asked for
